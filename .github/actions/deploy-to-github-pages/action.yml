@@ -4,6 +4,7 @@ description: 'Runs Hugo and Pagefind and then deploys the result to GitHub Pages
 #
 # permissions:
 #   contents: write # to push changes (if any)
+#   actions: read # to check for an already-uploaded GitHub Pages artifact
 #   pages: write # to deploy to GitHub Pages
 #   id-token: write # to verify that the deployment source is legit
 # environment:
@@ -41,6 +42,25 @@ runs:
       shell: bash
       run: git sparse-checkout disable
 
+    # Reuse artifacts on reruns: upload-pages-artifact cannot overwrite them.
+    # Restore public/ too, for the link checks below.
+    - name: check for and restore an existing GitHub Pages artifact
+      id: existing-artifact
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        exists="$(gh api \
+          "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages" \
+          --jq 'any(.artifacts[]; .expired == false)')"
+        echo "exists=$exists" >>"$GITHUB_OUTPUT"
+        if [ "$exists" = true ]; then
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" \
+            --name github-pages --dir "${{ runner.temp }}/github-pages-artifact"
+          mkdir -p public
+          tar -xf "${{ runner.temp }}/github-pages-artifact/artifact.tar" -C public
+        fi
+
     - name: setup GitHub Pages
       id: pages
       uses: actions/configure-pages@v5
@@ -55,6 +75,7 @@ runs:
         echo "base_url=$base_url" >>"$GITHUB_ENV"
 
     - name: configure Hugo and Pagefind version
+      if: steps.existing-artifact.outputs.exists != 'true'
       shell: bash
       run: |
         set -x &&
@@ -62,6 +83,7 @@ runs:
         echo "PAGEFIND_VERSION=$(sed -n 's/^ *pagefind_version: *//p' <hugo.yml)" >>$GITHUB_ENV
 
     - name: install Hugo ${{ env.HUGO_VERSION }}
+      if: steps.existing-artifact.outputs.exists != 'true'
       shell: bash
       run: |
         set -x &&
@@ -69,13 +91,14 @@ runs:
         sudo dpkg -i /tmp/hugo.deb
 
     - name: run Hugo to build the pages
+      if: steps.existing-artifact.outputs.exists != 'true'
       env:
         HUGO_RELATIVEURLS: false
       shell: bash
       run: hugo config && hugo --baseURL "${{ env.base_url }}/"
 
     - name: enforce HTTPS in links to git-scm.com from external sources (book, docs, ...)
-      if: startsWith(env.base_url, 'https://')
+      if: steps.existing-artifact.outputs.exists != 'true' && startsWith(env.base_url, 'https://')
       shell: bash
       run: |
         find public/book public/docs -name \*.html -print0 |
@@ -83,22 +106,26 @@ runs:
 
     - uses: actions/setup-node@v5
     - name: pre-render the Graphviz diagrams
+      if: steps.existing-artifact.outputs.exists != 'true'
       shell: bash
       run: |
         npm install node-html-parser &&
         node ./script/graphviz-ssr.js
 
     - name: offer PDF version of the cheat sheet
+      if: steps.existing-artifact.outputs.exists != 'true'
       shell: bash
       run: |
         npm install @playwright/test &&
         node script/html-to-pdf.js -i public/cheat-sheet.html
 
     - name: run Pagefind ${{ env.PAGEFIND_VERSION }} to build the search index
+      if: steps.existing-artifact.outputs.exists != 'true'
       shell: bash
       run: npx -y pagefind@${{ env.PAGEFIND_VERSION }} --site public --write-playground
 
     - name: upload GitHub Pages artifact
+      if: steps.existing-artifact.outputs.exists != 'true'
       uses: actions/upload-pages-artifact@v3
       with:
         path: ./public
