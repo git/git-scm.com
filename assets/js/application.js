@@ -271,7 +271,6 @@ var Search = {
     const loadMore = async () => {
       if (loading || !pending.length) return;
       loading = true;
-      const hadFocus = document.activeElement === more;
       const added = [];
       const current = generation;
       const results = await Promise.all(
@@ -289,8 +288,8 @@ var Search = {
         added.push(link[0]);
       }
       loading = false;
-      // Keep the keyboard in the results when the button was used
-      if (hadFocus) added[0]?.focus();
+      // Move into the new results only if focus has not moved elsewhere.
+      if (document.activeElement === more) added[0]?.focus();
       more.hidden = !pending.length;
       more.textContent = `Load ${pending.length} more ${pending.length === 1 ? 'result' : 'results'}`;
     };
