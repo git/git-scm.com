@@ -307,19 +307,11 @@ var Search = {
       }
     };
 
-    // Registering the container makes the arrow keys move from the input field
-    // into the results, and announces the number of results to screen readers.
-    instance.registerResults(container, { keyboardNavigation: true, announcements: true });
+    // Register the container for arrow-key navigation from the input.
+    instance.registerResults(container, { keyboardNavigation: true });
     instance.on('loading', clear, container);
     instance.on('results', ({ results }) => {
       clear();
-      if (instance.searchTerm) {
-        const count = results.length;
-        instance.announce(
-          count === 0 ? 'zero_results' : count === 1 ? 'one_result' : 'many_results',
-          { SEARCH_TERM: instance.searchTerm, COUNT: count },
-          count === 0 ? 'assertive' : 'polite');
-      }
       pending = [...results];
       loadMore();
     }, container);
