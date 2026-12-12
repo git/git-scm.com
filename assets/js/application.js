@@ -340,7 +340,9 @@ var Search = {
     $(document).on('keydown', function(e) {
       const modal = document.querySelector('pagefind-modal');
       // While the modal is open, the Component UI handles the keyboard
-      if (modal?.isOpen || e.target.tagName.toUpperCase() === 'INPUT') return;
+      if (modal?.isOpen
+          || ['INPUT', 'TEXTAREA'].includes(e.target.tagName.toUpperCase())
+          || e.target.isContentEditable) return;
       if (!e.ctrlKey && !e.metaKey && !e.altKey && ['s', 'S', '/'].includes(e.key)) {
         e.preventDefault();
         modal?.open?.();
