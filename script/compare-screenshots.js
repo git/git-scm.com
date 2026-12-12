@@ -8,6 +8,7 @@ Usage:
 
 Arguments can be URLs or paths to git-scm.com worktrees. When a worktree
 path is given, Hugo is run to build the site and a local server is started.
+With --search, Pagefind also builds the search index using the version in hugo.yml.
 Use worktree@commit to checkout a specific commit before building.
 Use worktree:/path/to/page to navigate to a specific page.
 Both can be combined: worktree@commit:/path/to/page
@@ -17,6 +18,7 @@ treated as @@{u} since refs cannot start with a curly brace.
 Options:
   --dark              Emulate dark mode (prefers-color-scheme: dark)
   --light             Emulate light mode (default)
+  --search=<query>    Open live search and wait for results before capturing
   --clip=<WxH+X+Y>    Clip screenshots to specified region (e.g., --clip=1280x720+0+0)
 
 Examples:
@@ -26,6 +28,7 @@ Examples:
   node script/compare-screenshots.js @{u} .
   node script/compare-screenshots.js https://git-scm.com/docs/git-config /path/to/worktree:/docs/git-config
   node script/compare-screenshots.js --dark https://git-scm.com http://localhost:5000
+  node script/compare-screenshots.js --search=commit @HEAD~1 .
   node script/compare-screenshots.js --clip=1280x720+0+0 https://git-scm.com http://localhost:5000`;
 
 const { chromium } = require('@playwright/test');
@@ -86,7 +89,7 @@ function getWorktreeInfo(arg) {
   return false;
 }
 
-async function startServer(worktreePath, port, commit) {
+async function startServer(worktreePath, port, commit, search) {
   let restoreRef;
   let wasDetached = false;
 
@@ -106,6 +109,15 @@ async function startServer(worktreePath, port, commit) {
   // Build Hugo site
   console.error(`Building Hugo site in ${worktreePath}...`);
   execSync('hugo', { cwd: worktreePath, stdio: 'inherit' });
+
+  // Index only when search is needed: Pagefind is much slower than Hugo.
+  if (search) {
+    const config = fs.readFileSync(path.join(worktreePath, 'hugo.yml'), 'utf-8');
+    const version = config.match(/^\s*pagefind_version:\s*(\d+\.\d+\.\d+)\s*$/m)?.[1];
+    if (!version) throw new Error(`No pagefind_version found in ${worktreePath}/hugo.yml`);
+    console.error(`Building Pagefind search index in ${worktreePath}...`);
+    execSync(`npx -y pagefind@${version} --site public`, { cwd: worktreePath, stdio: 'inherit' });
+  }
 
   // Start serve-public.js
   const serverScript = path.join(worktreePath, 'script', 'serve-public.js');
@@ -145,6 +157,36 @@ async function startServer(worktreePath, port, commit) {
   return server;
 }
 
+async function showLiveSearch(page, query) {
+  const modal = page.locator('pagefind-modal');
+  const hasModal = await modal.count() > 0;
+  await page.keyboard.press('/');
+  const input = hasModal ? modal.getByRole('searchbox') : page.locator('#search-text');
+  await input.fill(query);
+  // The legacy dropdown listens to keyup rather than input. Fill the whole
+  // query first to avoid racing searches for partially typed terms.
+  if (!hasModal) {
+    await input.press('End');
+    // It does not search until the second character; capture that empty state.
+    if (query.length < 2) return;
+  }
+
+  await page.waitForFunction((query) => {
+    const label = document.querySelector('#show-results-label');
+    if (label?.textContent === 'No matching pages found.') return true;
+
+    // The Component UI translates its empty-results message to the page's language.
+    const summary = /** @type {any} */ (document.querySelector('pagefind-modal pagefind-summary'));
+    if (summary?.textContent && summary.textContent === summary.instance?.translate(
+      'zero_results', { SEARCH_TERM: query, COUNT: 0 })) return true;
+
+    // Both interfaces load result data asynchronously, after the search itself
+    // has finished. Do not capture the loading label or placeholder links.
+    const links = [...document.querySelectorAll('#modal-results a, #search-results a:not(#show-results-label)')];
+    return links.length > 0 && links.every(link => link.hasAttribute('href'));
+  }, query, { timeout: 30000 });
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const options = {
@@ -153,6 +195,7 @@ async function main() {
     colorScheme: 'light',
   };
   let clip;
+  let search;
 
   const urls = args.filter(arg => {
     if (!arg.startsWith('--')) return true;
@@ -161,6 +204,12 @@ async function main() {
       options.colorScheme = 'dark';
     } else if (arg === '--light') {
       options.colorScheme = 'light';
+    } else if (arg.startsWith('--search=')) {
+      search = arg.slice('--search='.length);
+      if (!search.trim()) {
+        console.error('--search requires a non-empty query');
+        process.exit(1);
+      }
     } else if (arg.startsWith('--clip=')) {
       const match = arg.slice(7).match(/^(\d+)x(\d+)\+(\d+)\+(\d+)$/);
       if (!match) {
@@ -210,14 +259,15 @@ async function main() {
 
       const worktreeInfo = getWorktreeInfo(urlOrWorktree);
       if (worktreeInfo) {
-        server = await startServer(worktreeInfo.worktreePath, 5000, worktreeInfo.commit);
+        server = await startServer(worktreeInfo.worktreePath, 5000, worktreeInfo.commit, search);
         url = `http://localhost:5000/${worktreeInfo.pagePath}`;
       }
 
       try {
         console.error(`Navigating to: ${url}`);
         await page.goto(url, { waitUntil: 'networkidle' });
-        await page.screenshot({ path: outputPath, clip, fullPage: !clip });
+        if (search) await showLiveSearch(page, search);
+        await page.screenshot({ path: outputPath, clip, fullPage: !clip, animations: 'disabled' });
         const pageDims = await page.evaluate(() => ({
           width: document.documentElement.scrollWidth,
           height: document.documentElement.scrollHeight,

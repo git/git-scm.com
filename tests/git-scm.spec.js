@@ -97,8 +97,14 @@ test.describe('Linux', () => {
 test('search', async ({ page }) => {
   await page.goto(url)
 
+  const trigger = page.getByRole('button', { name: 'Type / to search entire site…' })
+  const modal = page.locator('pagefind-modal')
+  const searchBox = modal.getByRole('searchbox')
+  const showAllResults = modal.getByRole('link', { name: 'Show all results...' })
+  const modalResults = modal.locator('#modal-results').getByRole('link')
+
   // Full search for "commit"
-  const searchBox = page.getByPlaceholder('Type / to search entire site…')
+  await trigger.click()
   await searchBox.fill('commit')
   await searchBox.press('Enter')
 
@@ -106,46 +112,67 @@ test('search', async ({ page }) => {
 
   await page.goto(url)
 
-  // Search for "commit"
-  await searchBox.fill('commit')
-  await searchBox.press('Shift')
+  // The keyboard shortcuts open the modal, Escape closes it
+  await expect(trigger).toBeVisible()
+  for (const key of ['/', 's']) {
+    await page.keyboard.press(key)
+    await expect(searchBox).toBeFocused()
+    await expect(searchBox).toHaveValue('')
+    await page.keyboard.press('Escape')
+    // The modal ignores the shortcuts until it has finished closing
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(searchBox).toBeHidden()
+  }
 
-  // Expect the div to show up
-  const showAllResults = page.getByText('Show all results...')
+  // Search for "commit"
+  await page.keyboard.press('/')
+  await searchBox.fill('commit')
   await expect(showAllResults).toBeVisible()
 
   // Expect the first search result to be "git-commit"
-  const searchResults = page.locator('#search-results')
-  await expect(searchResults.getByRole("link")).not.toHaveCount(0)
-  await expect(searchResults.getByRole("link").nth(0)).toHaveText('Show all results...')
-  await expect(searchResults.getByRole("link").nth(1)).toHaveText('git-commit')
+  await expect(modalResults.nth(0)).toHaveText('git-commit')
+
+  // The results are grouped by category, and the arrow keys move through them
+  await expect(modal.getByRole('list', { name: 'Reference' })).toBeVisible()
+  await expect(modal.getByRole('list', { name: 'Book' })).toBeVisible()
+  await searchBox.press('ArrowDown')
+  await expect(modalResults.nth(0)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(modalResults.nth(1)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(searchBox).toBeFocused()
+
+  // Further results are loaded on demand
+  const loaded = await modalResults.count()
+  await modal.getByRole('button', { name: /^Load \d+ more results$/ }).click()
+  await expect.poll(() => modalResults.count()).toBeGreaterThan(loaded)
 
   // Expect the search page to show up
-  await searchBox.press('Enter')
+  await showAllResults.click()
   await expect(page).toHaveURL(/\/search/)
-  const filters = await page.getByRole('group', { name: 'Filters' })
-  await expect(filters).toBeVisible()
-  await expect(filters.filter({ hasText: 'Category' })).toBeVisible()
+  await expect(page.locator('pagefind-filter-pane')).toContainText('Category')
 
-  await expect(page.getByText(/results for commit/)).toContainText(/^\d+ results for commit$/)
+  const results = page.locator('#search-div')
+  await expect(results.locator('pagefind-summary')).toHaveText(/^\s*\d+ results for commit\s*$/)
+  await expect(results.getByRole('link', { name: 'Git - git-commit Documentation' })).toBeVisible()
 
-  const searchLinks = await page
-    .getByRole('listItem')
-    .filter({ has: page.getByRole('link', { name: 'commit' }) })
-  await expect(searchLinks).not.toHaveCount(0)
-
-  await expect(page.getByRole('button', { name: 'Load more results' })).toBeVisible()
+  // Further results are loaded when scrolled into view
+  const laterResult = results.locator('li.pf-result').nth(30)
+  await laterResult.scrollIntoViewIfNeeded()
+  await expect(laterResult.getByRole('link').first()).toBeVisible()
 
   // On localized pages, the search results should be localized as well
   await page.goto(`${url}docs/git-commit/fr`)
+  await page.keyboard.press('/')
   await searchBox.fill('add')
-  await searchBox.press('Shift')
-  await expect(searchResults.getByRole("link").nth(0)).toHaveAttribute('href', /\/search\/results\?search=add&language=fr$/)
-  await expect(searchResults.getByRole("link").nth(1)).toHaveAttribute('href', /\/docs\/git-add\/fr(\.html)?$/)
+  await expect(showAllResults).toHaveAttribute('href', /\/search\/results\?search=add&language=fr$/)
+  await expect(modalResults.nth(0)).toHaveAttribute('href', /\/docs\/git-add\/fr(\.html)?$/)
 
   // pressing the Enter key should navigate to the full search results page
   await searchBox.press('Enter')
   await expect(page).toHaveURL(/\/search.*language=fr/)
+  await expect(results.getByRole('link').first()).toHaveAttribute('href', /\/docs\/git-add\/fr(\.html)?$/)
 })
 
 test('manual pages', async ({ page }) => {
@@ -295,10 +322,10 @@ test('404', async ({ page }) => {
   await expect(page.locator('.inner h1')).toHaveText(`That page doesn't exist.`)
 
   // the 404 page should be styled
-  await expect(page.locator('link[rel="stylesheet"]')).toHaveAttribute('href', /application(\.min)?(\.[0-9a-f]+)?\.css$/)
+  await expect(page.locator('link[rel="stylesheet"][href*="application"]')).toHaveAttribute('href', /application(\.min)?(\.[0-9a-f]+)?\.css$/)
 
   // the search box is shown
-  await expect(page.locator('#search-text')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Type / to search entire site…' })).toBeVisible()
 
   // the usual navbar is shown
   await expect(page.getByRole('link', { name: 'Community' })).toBeVisible()
