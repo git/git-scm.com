@@ -525,6 +525,7 @@ def index_doc(filter_tags, doc_list, get_content)
       ent.first =~
         /^Documentation\/(
           (
+            BreakingChanges |
             git.* |
             everyday |
             howto-index |
