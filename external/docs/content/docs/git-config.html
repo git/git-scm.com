@@ -6,7 +6,7 @@ section: documentation
 subsection: manual
 title: Git - git-config Documentation
 docname: git-config
-version: 2.56.1
+version: 2.98.0
 headings:
 - text: NAME
   id: _name
@@ -36,7 +36,7 @@ headings:
   id: _bugs
 - text: GIT
   id: _git
-latest-changes: 2.56.1
+latest-changes: 2.98.0
 aliases:
 - "/docs/git-config/index.html"
 ---
@@ -1156,6 +1156,18 @@ a naming scheme that supports more variable-based include conditions,
 but currently Git only supports the exact keyword described above.</p>
 </div>
 </dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodehostnamecodespan"><a id="Documentation/git-config.txt-hostname" class="anchor" href="#Documentation/git-config.txt-hostname"></a><span class='synopsis'><code>hostname</code></span> </dt>
+<dd>
+<p>The data that follows the keyword <span class='synopsis'><code>hostname:</code></span> is taken to be a
+pattern with standard globbing wildcards. If the hostname of
+the machine matches the pattern, the include condition is met.</p>
+<div class="paragraph">
+<p>Depending on how your system is configured, the hostname used for
+matching may be short (e.g., "myhost") or a fully qualified domain
+name ("myhost.example.com"). Run <span class='synopsis'><code>git</code> <code>var</code> <code>GIT_HOSTNAME</code></span> to see the
+hostname Git uses (see <a href='{{< relurl "docs/git-var" >}}'>git-var[1]</a>).</p>
+</div>
+</dd>
 </dl>
 </div>
 <div class="paragraph">
@@ -1250,7 +1262,11 @@ unlikely what you want.</p>
 [includeIf "hasconfig:remote.*.url:https://example.com/**"]
 	path = foo.inc
 [remote "origin"]
-	url = https://example.com/git</pre>
+	url = https://example.com/git
+
+; include only if the hostname of the machine matches some-hostname
+[includeIf "hostname:some-hostname"]
+	path = foo.inc</pre>
 </div>
 </div>
 </div>
@@ -1494,6 +1510,12 @@ that the check is disabled.</p>
 <dd>
 <p>Shown when the user tries to delete a not fully merged
 branch without the force option set.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-historyUpdateRefs"><a class="anchor" href="#Documentation/git-config.txt-historyUpdateRefs"></a>historyUpdateRefs </dt>
+<dd>
+<p>Shown when <span class='synopsis'><code>git</code> <code>history</code> <code>squash</code></span> refuses because a local branch
+cannot be rewritten as a descendant of the squashed commit, to
+tell the user about <span class='synopsis'><code>--update-refs=head</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-ignoredHook"><a class="anchor" href="#Documentation/git-config.txt-ignoredHook"></a>ignoredHook </dt>
 <dd>
@@ -1999,9 +2021,13 @@ This option defaults to false.</p>
 <dd>
 <p>Ignore revisions listed in the file, one unabbreviated object name per
 line, in <a href='{{< relurl "docs/git-blame" >}}'>git-blame[1]</a>.  Whitespace and comments beginning with
-<span class='synopsis'><code>#</code></span> are ignored.  This option may be repeated multiple times.  Empty
-file names will reset the list of ignored revisions.  This option will
-be handled before the command line option <span class='synopsis'><code>--ignore-revs-file</code></span>.</p>
+<span class='synopsis'><code>#</code></span> are ignored.  If <span class='synopsis'><code>.git-blame-ignore-revs</code></span> exists at the root of the
+working tree (or <span class='synopsis'><code>HEAD:.git-blame-ignore-revs</code></span> in a bare repository), it
+is added as the initial element in the list of ignore-revs files.
+Other files listed in the configuration are also used, but an empty
+element makes all elements that appeared before in the list forgotten.
+This option will be handled before the command line option
+<span class='synopsis'><code>--ignore-revs-file</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-blamemarkUnblamableLines"><a class="anchor" href="#Documentation/git-config.txt-blamemarkUnblamableLines"></a>blame.markUnblamableLines </dt>
 <dd>
@@ -2914,6 +2940,14 @@ is regularly modified by something outside Git (file system
 crawlers and some backup systems).
 See <a href='{{< relurl "docs/git-update-index" >}}'>git-update-index[1]</a>. True by default.</p>
 </dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-coreuseNanosec"><a class="anchor" href="#Documentation/git-config.txt-coreuseNanosec"></a>core.useNanosec </dt>
+<dd>
+<p>If true, use nanosecond precision for ctime and mtime
+comparisons between the index and the working tree (if Git
+was compiled to respect this option).
+This is unsafe on some platforms;
+see <a href="{{< relurl "docs/racy-git" >}}">Racy Git</a>. False by default.</p>
+</dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-coresplitIndex"><a class="anchor" href="#Documentation/git-config.txt-coresplitIndex"></a>core.splitIndex </dt>
 <dd>
 <p>If true, the split-index feature of the index will be used.
@@ -3201,7 +3235,7 @@ file is automatically created for branch heads (i.e. under
 <span class='synopsis'><code>refs/heads/</code></span>), remote refs (i.e. under <span class='synopsis'><code>refs/remotes/</code></span>),
 note refs (i.e. under <span class='synopsis'><code>refs/notes/</code></span>), and the symbolic ref <span class='synopsis'><code>HEAD</code></span>.
 If it is set to <span class='synopsis'><code>always</code></span>, then a missing reflog is automatically
-created for any ref under <span class='synopsis'><code>refs/</code></span>.</p>
+created for any ref, including root refs such as <span class='synopsis'><code>ORIG_HEAD</code></span>.</p>
 <div class="paragraph">
 <p>This information can be used to determine what commit
 was the tip of a branch "2 days ago".</p>
@@ -3410,7 +3444,8 @@ variable when it is set, and the environment variable
 <p>Commands such as <span class='synopsis'><code>commit</code></span> and <span class='synopsis'><code>tag</code></span> that let you edit
 messages consider a line that begins with this character
 commented, and removes them after the editor returns
-(default <em>#</em>).</p>
+(default <em>#</em>). Scripts can query the comment string with
+<span class='synopsis'><code>git</code> <code>var</code> <code>GIT_COMMENT_STRING</code></span>.</p>
 <div class="paragraph">
 <p>If set to "auto", <span class='synopsis'><code>git-commit</code></span> will select a character that is not
 the beginning character of any line in existing commit messages.
@@ -3502,9 +3537,19 @@ command to <span class='synopsis'><code>LESS=FRX</code> <code>less</code> <code>
 long lines. Similarly, setting <span class='synopsis'><code>core.pager</code></span> to <span class='synopsis'><code>less</code> <code>-+F</code></span> will
 deactivate the <span class='synopsis'><code>F</code></span> option specified by the environment from the
 command-line, deactivating the "quit if one screen" behavior of
-<span class='synopsis'><code>less</code></span>.  One can specifically activate some flags for particular
-commands: for example, setting <span class='synopsis'><code>pager.blame</code></span> to <span class='synopsis'><code>less</code> <code>-S</code></span> enables
-line truncation only for <span class='synopsis'><code>git</code> <code>blame</code></span>.</p>
+<span class='synopsis'><code>less</code></span>.</p>
+</div>
+<div class="paragraph">
+<p>Another way to deactivate an option is prefixing <span class='synopsis'><code>core.pager</code></span> with
+<span class='synopsis'><code>LESS="RX"</code></span> to remove <span class='synopsis'><code>-F</code></span> or <span class='synopsis'><code>LESS=""</code></span> to override all options.
+This is useful if the <span class='synopsis'><code>core.pager</code></span> command eventually runs <span class='synopsis'><code>less</code></span> or
+a command which respects the <span class='synopsis'><code>LESS</code></span> environment variable but lacks
+command line options to override <span class='synopsis'><code>LESS</code></span> options.</p>
+</div>
+<div class="paragraph">
+<p>One can specifically activate some flags for particular commands: for
+example, setting <span class='synopsis'><code>pager.blame</code></span> to <span class='synopsis'><code>less</code> <code>-S</code></span> enables line truncation
+only for <span class='synopsis'><code>git</code> <code>blame</code></span>.</p>
 </div>
 <div class="paragraph">
 <p>Likewise, when the <span class='synopsis'><code>LV</code></span> environment variable is unset, Git sets it
@@ -3825,12 +3870,16 @@ matched.</p>
 <dd>
 <p>Tell git-credential-cache&#8212;&#8203;daemon to ignore SIGHUP, instead of quitting.</p>
 </dd>
-<dt class="hdlist1" id="Documentation/git-config.txt-credentialStorelockTimeoutMS"><a class="anchor" href="#Documentation/git-config.txt-credentialStorelockTimeoutMS"></a>credentialStore.lockTimeoutMS </dt>
+<dt class="hdlist1" id="Documentation/git-config.txt-credentialStorelockTimeout"><a class="anchor" href="#Documentation/git-config.txt-credentialStorelockTimeout"></a>credentialStore.lockTimeout </dt>
 <dd>
 <p>The length of time, in milliseconds, for git-credential-store to retry
 when trying to lock the credentials file. A value of 0 means not to retry at
 all; -1 means to try indefinitely. Default is 1000 (i.e., retry for
 1s).</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-credentialStorelockTimeoutMSdeprecated"><a class="anchor" href="#Documentation/git-config.txt-credentialStorelockTimeoutMSdeprecated"></a>credentialStore.lockTimeoutMS (deprecated) </dt>
+<dd>
+<p>This is a deprecated synonym for <span class='synopsis'><code>credentialStore.lockTimeout</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodediffautoRefreshIndexcodespan"><a id="Documentation/git-config.txt-diffautoRefreshIndex" class="anchor" href="#Documentation/git-config.txt-diffautoRefreshIndex"></a><span class='synopsis'><code>diff.autoRefreshIndex</code></span> </dt>
 <dd>
@@ -4356,6 +4405,61 @@ be fetched from it in the future.</p>
 <span class='synopsis'><code>core.repositoryFormatVersion</code></span> setting.</p>
 </div>
 </dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-objectStorage"><a class="anchor" href="#Documentation/git-config.txt-objectStorage"></a>objectStorage </dt>
+<dd>
+<p>Specify the object storage format and a corresponding payload. The
+value can be either a format name or a URI:</p>
+<div class="openblock">
+<div class="content">
+<div class="ulist">
+<ul>
+<li>
+<p>A format name alone (e.g., <span class='synopsis'><code>files</code></span>).</p>
+</li>
+<li>
+<p>A URI format <span class='synopsis'><em>&lt;format&gt;</em><code>://</code><em>&lt;payload&gt;</em></span> explicitly specifies both the
+format and payload (e.g., <span class='synopsis'><code>files:///foo/bar</code></span>).</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Supported formats are:</p>
+</div>
+<div class="dlist">
+<dl>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodefilescodecodecodeemltpathgtemspan"><a id="Documentation/git-config.txt-filespath" class="anchor" href="#Documentation/git-config.txt-filespath"></a><span class='synopsis'><code>files</code>[<code>://</code><em>&lt;path&gt;</em>]</span> </dt>
+<dd>
+<p>for loose objects and packfiles. This is the default.</p>
+<div class="paragraph">
+<p>The optional payload can be passed to specify an alternative filesystem path
+where the objects will be stored. Relative paths are resolved relative to the
+<span class='synopsis'><code>$GIT_COMMON_DIR</code></span>. Defaults to <span class='synopsis'><code>$GIT_COMMON_DIR/objects</code></span> when no payload is
+provided. The payload is ignored when <span class='synopsis'><code>GIT_OBJECT_DIRECTORY</code></span> is set.</p>
+</div>
+</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Note that this setting should only be set by <a href='{{< relurl "docs/git-init" >}}'>git-init[1]</a> or
+<a href='{{< relurl "docs/git-clone" >}}'>git-clone[1]</a>. Trying to change it after initialization will make
+preexisting objects inaccessible.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<div class="title">Note</div>
+</td>
+<td class="content">
+This extension is still considered EXPERIMENTAL and may be subject to
+change.
+</td>
+</tr>
+</table>
+</div>
+</dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-refStorage"><a class="anchor" href="#Documentation/git-config.txt-refStorage"></a>refStorage </dt>
 <dd>
 <p>Specify the ref storage format and a corresponding payload. The value
@@ -4549,7 +4653,7 @@ significantly smaller in the presence of certain filename collisions with Git&#8
 default name-hash.</p>
 </li>
 <li>
-<p><span class='synopsis'><code>init.defaultRefFormat=reftable</code></span> causes newly initialized repositories to use
+<p><span class='synopsis'><code>init.defaultRefStorageFormat=reftable</code></span> causes newly initialized repositories to use
 the reftable format for storing references. This new format solves issues with
 case-insensitive filesystems, compresses better and performs significantly
 better with many use cases. Refer to Documentation/technical/reftable.adoc for
@@ -5470,10 +5574,12 @@ in the repository itself using a path relative to the top-level of the working t
 This way only committers with an already valid key can add or change keys in the keyring.</p>
 </div>
 <div class="paragraph">
-<p>Since OpensSSH 8.8 this file allows specifying a key lifetime using valid-after &amp;
-valid-before options. Git will mark signatures as valid if the signing key was
-valid at the time of the signature&#8217;s creation. This allows users to change a
-signing key without invalidating all previously made signatures.</p>
+<p>Since OpenSSH 8.8 this file allows specifying a key lifetime using valid-after &amp;
+valid-before options. Git validates the signature by checking the committer or
+tagger timestamp is within the validity time range. This does not provide any
+security guarantees as the timestamp can be chosen arbitrarily by the signer.
+But it allows users to change a signing key without invalidating all previously
+made signatures.</p>
 </div>
 <div class="paragraph">
 <p>Using a SSH CA key with the cert-authority option
@@ -5759,7 +5865,8 @@ the effective job count is greater than 1. See <a href='{{< relurl "docs/git-hoo
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-hooklteventgtenabled"><a id="Documentation/git-config.txt-hookeventenabled" class="anchor" href="#Documentation/git-config.txt-hookeventenabled"></a>hook.&lt;event&gt;.enabled </dt>
 <dd>
-<p>Switch to enable or disable all hooks for the <span class='synopsis'><em>&lt;event&gt;</em></span> hook event.
+<p>Switch to enable or disable all hooks for the <span class='synopsis'><em>&lt;event&gt;</em></span> hook event,
+configured hooks and the traditional hook in the hooks directory alike.
 When set to <span class='synopsis'><code>false</code></span>, no hooks fire for that event, regardless of any
 per-hook <span class='synopsis'><code>hook.</code><em>&lt;friendly-name&gt;</em><code>.enabled</code></span> settings. Defaults to <span class='synopsis'><code>true</code></span>.
 See <a href='{{< relurl "docs/git-hook" >}}'>git-hook[1]</a>.</p>
@@ -6006,6 +6113,17 @@ Kerberos service ticket, which is a matter of realm policy.</p>
 more than one such entry exists, all of them are added as extra
 headers.  To allow overriding the settings inherited from the system
 config, an empty value will reset the extra headers to the empty list.</p>
+<div class="paragraph">
+<p>Note that this option should not be used to pass credentials and using it for
+that purpose may cause security issues.  Using this option for the
+<span class='synopsis'><code>Authorization</code></span> header can also break some external tools.</p>
+</div>
+<div class="paragraph">
+<p>A credential helper is almost always more secure and does not impact external
+tools negatively; note that modern credential helpers can implement any
+reasonable method of authentication, including Bearer. See
+<a href='{{< relurl "docs/gitcredentials" >}}'>gitcredentials[7]</a> for more information.</p>
+</div>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-httpcookieFile"><a class="anchor" href="#Documentation/git-config.txt-httpcookieFile"></a>http.cookieFile </dt>
 <dd>
@@ -6282,32 +6400,74 @@ unset, curl&#8217;s default value is used. Can be overridden by the
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-httpretryAfter"><a class="anchor" href="#Documentation/git-config.txt-httpretryAfter"></a>http.retryAfter </dt>
 <dd>
-<p>Default wait time in seconds before retrying when a server returns
-HTTP 429 (Too Many Requests) without a Retry-After header.
-Defaults to 0 (retry immediately). When a Retry-After header is
-present, its value takes precedence over this setting; however,
-automatic use of the server-provided <span class='synopsis'><code>Retry-After</code></span> header requires
-libcurl 7.66.0 or later. On older versions, configure this setting
-manually to control the retry delay. Can be overridden by the
+<p>Initial wait time in seconds before retrying when a server returns
+a retryable HTTP status code without a Retry-After header. The
+set of retryable status codes is configured by
+<span class='synopsis'><code>http.retryStatusCodes</code></span>, which includes only HTTP 429 (Too Many
+Requests) by default.
+Defaults to 10. When positive and no Retry-After header is
+present, the first retry waits <span class='synopsis'><code>http.retryAfter</code></span> seconds and the
+delay doubles on each subsequent retry attempt
+(<span class='synopsis'><code>http.retryAfter</code> <code>*</code> <code>2^</code>(<code>attempt</code> <code>-</code> <code>1</code>)</span>), capped at
+<span class='synopsis'><code>http.maxRetryTime</code></span>. Set to 0 to retry immediately without waiting
+on every attempt (unless a Retry-After header is present). When a
+Retry-After header is present, its value takes precedence over
+this setting; however, automatic use of the server-provided
+<span class='synopsis'><code>Retry-After</code></span> header requires libcurl 7.66.0 or later (7.84.0 or
+later for <span class='synopsis'><code>Retry-After:</code> <code>0</code></span>). On versions older than 7.66.0,
+<span class='synopsis'><code>Retry-After</code></span> headers are ignored and <span class='synopsis'><code>http.retryAfter</code></span> is always
+used. Can be overridden by the
 <span class='synopsis'><code>GIT_HTTP_RETRY_AFTER</code></span> environment variable.
-See also <span class='synopsis'><code>http.maxRetries</code></span> and <span class='synopsis'><code>http.maxRetryTime</code></span>.</p>
+See also <span class='synopsis'><code>http.maxRetries</code></span>, <span class='synopsis'><code>http.maxRetryTime</code></span>, and
+<span class='synopsis'><code>http.retryStatusCodes</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-httpmaxRetries"><a class="anchor" href="#Documentation/git-config.txt-httpmaxRetries"></a>http.maxRetries </dt>
 <dd>
-<p>Maximum number of times to retry after receiving HTTP 429 (Too Many
-Requests) responses. Set to 0 (the default) to disable retries.
+<p>Maximum number of times to retry after receiving a retryable HTTP
+status code. The set of retryable status codes is configured by
+<span class='synopsis'><code>http.retryStatusCodes</code></span>, which includes only HTTP 429 (Too Many
+Requests) by default. Retries apply to HTTP GET requests and
+read-only smart-HTTP POST requests (<span class='synopsis'><code>git-upload-pack</code></span> and
+<span class='synopsis'><code>git-upload-archive</code></span>). Set to 0 (the default) to disable retries.
 Can be overridden by the <span class='synopsis'><code>GIT_HTTP_MAX_RETRIES</code></span> environment variable.
-See also <span class='synopsis'><code>http.retryAfter</code></span> and <span class='synopsis'><code>http.maxRetryTime</code></span>.</p>
+See also <span class='synopsis'><code>http.retryAfter</code></span>, <span class='synopsis'><code>http.maxRetryTime</code></span>, and
+<span class='synopsis'><code>http.retryStatusCodes</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-httpmaxRetryTime"><a class="anchor" href="#Documentation/git-config.txt-httpmaxRetryTime"></a>http.maxRetryTime </dt>
 <dd>
 <p>Maximum time in seconds to wait for a single retry attempt when
-handling HTTP 429 (Too Many Requests) responses. If the server
-requests a delay (via Retry-After header) or if <span class='synopsis'><code>http.retryAfter</code></span>
-is configured with a value that exceeds this maximum, Git will fail
-immediately rather than waiting. Default is 300 seconds (5 minutes).
+handling a retryable HTTP status code. The set of retryable
+status codes is configured by <span class='synopsis'><code>http.retryStatusCodes</code></span>, which
+includes only HTTP 429 (Too Many Requests) by default.
+If the server requests a delay (via Retry-After header) or if
+<span class='synopsis'><code>http.retryAfter</code></span> itself exceeds this maximum,
+Git will fail immediately rather than waiting. Exponentially
+backed-off delays computed from <span class='synopsis'><code>http.retryAfter</code></span>, however, are
+capped at this maximum rather than causing an immediate failure.
+Default is 300 seconds (5 minutes).
 Can be overridden by the <span class='synopsis'><code>GIT_HTTP_MAX_RETRY_TIME</code></span> environment
-variable. See also <span class='synopsis'><code>http.retryAfter</code></span> and <span class='synopsis'><code>http.maxRetries</code></span>.</p>
+variable. See also <span class='synopsis'><code>http.retryAfter</code></span>, <span class='synopsis'><code>http.maxRetries</code></span>, and
+<span class='synopsis'><code>http.retryStatusCodes</code></span>.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-httpretryStatusCodes"><a class="anchor" href="#Documentation/git-config.txt-httpretryStatusCodes"></a>http.retryStatusCodes </dt>
+<dd>
+<p>Comma- or whitespace-separated list of HTTP status codes (in the
+400..599 range) that should be retried up to <span class='synopsis'><code>http.maxRetries</code></span>
+times. Defaults to <span class='synopsis'><code>429</code></span> (Too Many Requests). Can be overridden by
+the <span class='synopsis'><code>GIT_HTTP_RETRY_STATUS_CODES</code></span> environment variable.
+An empty value, whether from the configuration or from the
+environment variable, disables retries for all status codes; it
+does not restore the default. HTTP 401 and 404 are handled
+separately (as authentication and "not found" responses), so
+listing them has no effect.
+See also <span class='synopsis'><code>http.maxRetries</code></span>, <span class='synopsis'><code>http.retryAfter</code></span>, and
+<span class='synopsis'><code>http.maxRetryTime</code></span>.</p>
+<div class="paragraph">
+<p>Service providers are expected to return HTTP 429 when rate-limiting or
+overloaded. Configuring additional status codes (for example,
+<span class='synopsis'><code>429,502,503,504</code></span>) is intended only as a temporary workaround while the
+underlying provider or proxy infrastructure is fixed.</p>
+</div>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-httpnoEPSV"><a class="anchor" href="#Documentation/git-config.txt-httpnoEPSV"></a>http.noEPSV </dt>
 <dd>
@@ -6554,12 +6714,23 @@ a new repository.</p>
 and the <span class='synopsis'><code>GIT_DEFAULT_HASH</code></span> environment variable take precedence over
 this config.</p>
 </dd>
-<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeinitdefaultRefFormatcodespan"><a id="Documentation/git-config.txt-initdefaultRefFormat" class="anchor" href="#Documentation/git-config.txt-initdefaultRefFormat"></a><span class='synopsis'><code>init.defaultRefFormat</code></span> </dt>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeinitdefaultRefStorageFormatcodespan"><a id="Documentation/git-config.txt-initdefaultRefStorageFormat" class="anchor" href="#Documentation/git-config.txt-initdefaultRefStorageFormat"></a><span class='synopsis'><code>init.defaultRefStorageFormat</code></span> </dt>
 <dd>
 <p>Allows overriding the default ref storage format for new repositories.
-See <span class='synopsis'><code>--ref-format=</code></span> in <a href='{{< relurl "docs/git-init" >}}'>git-init[1]</a>. Both the command line
-option and the <span class='synopsis'><code>GIT_DEFAULT_REF_FORMAT</code></span> environment variable take
+See <span class='synopsis'><code>--ref-storage-format=</code></span> in <a href='{{< relurl "docs/git-init" >}}'>git-init[1]</a>. Both the command line
+option and the <span class='synopsis'><code>GIT_DEFAULT_REF_STORAGE_FORMAT</code></span> environment variable take
 precedence over this config.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeinitdefaultRefFormatcodespan"><a id="Documentation/git-config.txt-initdefaultRefFormat" class="anchor" href="#Documentation/git-config.txt-initdefaultRefFormat"></a><span class='synopsis'><code>init.defaultRefFormat</code></span> </dt>
+<dd>
+<p>Deprecated alias of <span class='synopsis'><code>init.defaultRefStorageFormat</code></span>.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeinitdefaultObjectStorageFormatcodespan"><a id="Documentation/git-config.txt-initdefaultObjectStorageFormat" class="anchor" href="#Documentation/git-config.txt-initdefaultObjectStorageFormat"></a><span class='synopsis'><code>init.defaultObjectStorageFormat</code></span> </dt>
+<dd>
+<p>Allows overriding the default object storage format for new
+repositories. See <span class='synopsis'><code>--object-storage-format=</code></span> in <a href='{{< relurl "docs/git-init" >}}'>git-init[1]</a>.
+Both the command line option and the <span class='synopsis'><code>GIT_DEFAULT_OBJECT_STORAGE_FORMAT</code></span>
+environment variable take precedence over this config.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-initdefaultSubmodulePathConfig"><a class="anchor" href="#Documentation/git-config.txt-initdefaultSubmodulePathConfig"></a>init.defaultSubmodulePathConfig </dt>
 <dd>
@@ -6685,7 +6856,10 @@ details. Defaults to <span class='synopsis'><code>separate</code></span>.</p>
 <dd>
 <p>If <span class='synopsis'><code>true</code></span>, <span class='synopsis'><code>git</code> <code>log</code></span> will act as if the <span class='synopsis'><code>--follow</code></span> option was used when
 a single &lt;path&gt; is given.  This has the same limitations as <span class='synopsis'><code>--follow</code></span>,
-i.e. it cannot be used to follow multiple files.</p>
+i.e. it cannot be used to follow multiple files and does not work well
+on non-linear history.  If <span class='synopsis'><code>merges</code></span>, <span class='synopsis'><code>git</code> <code>log</code></span> will act as if the
+<span class='synopsis'><code>--follow=merges</code></span> option was used, which follows the path separately
+for each parent of a merge, but is more expensive.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeloggraphColorscodespan"><a id="Documentation/git-config.txt-loggraphColors" class="anchor" href="#Documentation/git-config.txt-loggraphColors"></a><span class='synopsis'><code>log.graphColors</code></span> </dt>
 <dd>
@@ -6695,7 +6869,7 @@ history lines in <span class='synopsis'><code>git</code> <code>log</code> <code>
 <dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeloggraphIndentcodespan"><a id="Documentation/git-config.txt-loggraphIndent" class="anchor" href="#Documentation/git-config.txt-loggraphIndent"></a><span class='synopsis'><code>log.graphIndent</code></span> </dt>
 <dd>
 <p>If <span class='synopsis'><code>true</code></span>, indent visual roots when rendering the graphs with <span class='synopsis'><code>--graph</code></span>.
-Set true by default. It can be overriden with <span class='synopsis'><code>--</code>[<code>no-</code>]<code>graph-indent</code></span>.</p>
+Set true by default. It can be overridden with <span class='synopsis'><code>--</code>[<code>no-</code>]<code>graph-indent</code></span>.</p>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodelogshowRootcodespan"><a id="Documentation/git-config.txt-logshowRoot" class="anchor" href="#Documentation/git-config.txt-logshowRoot"></a><span class='synopsis'><code>log.showRoot</code></span> </dt>
 <dd>
@@ -8979,6 +9153,16 @@ enabled if there is an <span class='synopsis'><code>rr-cache</code></span> direc
 <span class='synopsis'><code>$GIT_DIR</code></span>, e.g. if "rerere" was previously used in the
 repository.</p>
 </dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-rererelockTimeout"><a class="anchor" href="#Documentation/git-config.txt-rererelockTimeout"></a>rerere.lockTimeout </dt>
+<dd>
+<p>The length of time, in milliseconds, to wait for the rerere
+lock when another process holds it, typically a background
+<span class='synopsis'><code>git</code> <code>rerere</code> <code>gc</code></span>.  Value 0 means not to wait at all; -1 means
+to wait indefinitely.  Default is 1000 (i.e., wait for 1
+second).  A <span class='synopsis'><code>git</code> <code>rerere</code> <code>gc</code></span> run by <span class='synopsis'><code>git</code> <code>maintenance</code> <code>run</code> <code>--auto</code></span>
+or <span class='synopsis'><code>git</code> <code>gc</code> <code>--auto</code></span> does not wait and does nothing while the
+lock is held.</p>
+</dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-revertreference"><a class="anchor" href="#Documentation/git-config.txt-revertreference"></a>revert.reference </dt>
 <dd>
 <p>Setting this variable to true makes <span class='synopsis'><code>git</code> <code>revert</code></span> behave
@@ -10039,6 +10223,49 @@ from the <em>&lt;value&gt;</em> passed in the <span class='synopsis'><code>--tra
 argument.</p>
 </div>
 </dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-transferconnectivityCheck"><a class="anchor" href="#Documentation/git-config.txt-transferconnectivityCheck"></a>transfer.connectivityCheck </dt>
+<dd>
+<p>Choose which algorithm to use for the connectivity check
+performed during object transfer operations such as
+<a href='{{< relurl "docs/git-fetch" >}}'>git-fetch[1]</a> and <a href='{{< relurl "docs/git-receive-pack" >}}'>git-receive-pack[1]</a>.
+The connectivity check verifies that all objects reachable
+from the incoming tips are available locally or, in a partial
+clone, promised by a promisor remote.
+The variants are as follows:</p>
+<div class="openblock">
+<div class="content">
+<div class="dlist">
+<dl>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodefullcodespandefault"><a id="Documentation/git-config.txt-fulldefault" class="anchor" href="#Documentation/git-config.txt-fulldefault"></a><span class='synopsis'><code>full</code></span> (default) </dt>
+<dd>
+<p>Walk the full object closure of the boundary commits.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeincrementalcodespan"><a id="Documentation/git-config.txt-incremental" class="anchor" href="#Documentation/git-config.txt-incremental"></a><span class='synopsis'><code>incremental</code></span> </dt>
+<dd>
+<p>Verify incoming commits by diffing their trees against parent
+trees, recursively descending only into entries that differ.
+The largest benefits occur when incoming commits change a
+small fraction of a large tree closure, and it can be slower
+than <span class='synopsis'><code>full</code></span> when there are many incoming commits.
+Falls back to <span class='synopsis'><code>full</code></span> for clones, pushes into an empty
+repository and deepening fetches.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeautocodespan-1-1"><a id="Documentation/git-config.txt-auto-1-1" class="anchor" href="#Documentation/git-config.txt-auto-1-1"></a><span class='synopsis'><code>auto</code></span> </dt>
+<dt class="hdlist1" id="Documentation/git-config.txt-spanclasssynopsiscodeautocodeemltcutoffgtemspan"><a id="Documentation/git-config.txt-autocutoff" class="anchor" href="#Documentation/git-config.txt-autocutoff"></a><span class='synopsis'><code>auto=</code><em>&lt;cutoff&gt;</em></span> </dt>
+<dd>
+<p>Choose between <span class='synopsis'><code>full</code></span> and <span class='synopsis'><code>incremental</code></span> with a heuristic.
+Currently <span class='synopsis'><code>incremental</code></span> is used when there are at most
+<em>&lt;cutoff&gt;</em> incoming commits (1000 by default), and <span class='synopsis'><code>full</code></span>
+otherwise.  The heuristic may change in future versions.</p>
+</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="paragraph">
+<p>Unknown values are treated as <span class='synopsis'><code>full</code></span>, with a warning.</p>
+</div>
+</dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-transfercredentialsInUrl"><a class="anchor" href="#Documentation/git-config.txt-transfercredentialsInUrl"></a>transfer.credentialsInUrl </dt>
 <dd>
 <p>A configured URL can contain plaintext credentials in the form
@@ -10309,6 +10536,70 @@ feature of the protocol version 2 <span class='synopsis'><code>fetch</code></spa
 is intended for the benefit of load-balanced servers which may
 not have the same view of what OIDs their refs point to due to
 replication delay.</p>
+</dd>
+<dt class="hdlist1" id="Documentation/git-config.txt-uploadpacklazyFetchTrusted"><a class="anchor" href="#Documentation/git-config.txt-uploadpacklazyFetchTrusted"></a>uploadpack.lazyFetchTrusted </dt>
+<dd>
+<p>A multi-valued configuration variable, each value of which
+specifies the absolute local path of a repository that
+<span class='synopsis'><code>upload-pack</code></span> is allowed to lazily fetch missing objects for.</p>
+<div class="paragraph">
+<p>A repository is identified by its git directory, after following any
+<span class='synopsis'><code>.git</code></span> file and resolving symbolic links. That is the repository
+itself if it is bare, the <span class='synopsis'><code>.git</code></span> directory of a repository that has a
+worktree, or the directory that a <span class='synopsis'><code>.git</code></span> file points to, for example
+when the repository was created with <span class='synopsis'><code>--separate-git-dir</code></span> or for a
+linked worktree (see <a href='{{< relurl "docs/git-worktree" >}}'>git-worktree[1]</a>). So a non-bare
+repository served as <span class='synopsis'><code>/srv/repo</code></span> usually has to be allowlisted as
+<span class='synopsis'><code>/srv/repo/.git</code></span>. Giving a path with <span class='synopsis'><code>/*</code></span> appended to it will trust
+all repositories under the named directory. To trust all served
+repositories, set <span class='synopsis'><code>uploadpack.lazyFetchTrusted</code></span> to the string <span class='synopsis'><code>*</code></span>.</p>
+</div>
+<div class="paragraph">
+<p>The value of this setting is interpolated, i.e., <span class='synopsis'><code>~/</code><em>&lt;path&gt;</em></span> expands to
+a path relative to the home directory and <span class='synopsis'><code>%</code>(<code>prefix</code>)<code>/</code><em>&lt;path&gt;</em></span> expands
+to a path relative to Git&#8217;s (runtime) prefix.</p>
+</div>
+<div class="paragraph">
+<p>By default, <span class='synopsis'><code>upload-pack</code></span> refuses to lazily fetch (see the description
+of the <span class='synopsis'><code>GIT_NO_LAZY_FETCH</code></span> environment variable in
+<a href='{{< relurl "docs/git-upload-pack" >}}'>git-upload-pack[1]</a>), because doing so would run <span class='synopsis'><code>git</code> <code>fetch</code></span>,
+which may execute arbitrary commands specified in the configuration
+and hooks of the served repository. Listing a repository here tells
+<span class='synopsis'><code>upload-pack</code></span> that it is trusted, so lazy fetching from the promisor
+remotes configured in it is allowed. This is similar to setting
+<span class='synopsis'><code>GIT_NO_LAZY_FETCH</code></span> to <span class='synopsis'><code>0</code></span>, but only for the matching repositories:
+unlike that environment variable, the trust is not inherited by child
+processes. So if a trusted repository lazily fetches from a promisor
+remote that is itself served by <span class='synopsis'><code>upload-pack</code></span> on the same machine,
+for example through a local path or a <span class='synopsis'><code>file://</code></span> URL, lazy fetching is
+allowed there only if that promisor remote is also listed here. An
+explicitly set <span class='synopsis'><code>GIT_NO_LAZY_FETCH</code></span> takes precedence over this setting.</p>
+</div>
+<div class="paragraph">
+<p>Note that this allows lazy fetching from any promisor remote
+configured in the served repository, not only from the promisor
+remotes that the client accepted using the "promisor-remote" protocol
+v2 capability (see <a href='{{< relurl "docs/gitprotocol-v2" >}}'>gitprotocol-v2[5]</a>). The served repository
+is trusted as a whole, including its configuration, so the promisor
+remotes it configures are trusted too. It is the server operator&#8217;s
+responsibility to make sure that the promisor remotes of a trusted
+repository are also trustworthy. In particular, a trusted repository
+should not be configured as its own promisor remote, as <span class='synopsis'><code>upload-pack</code></span>
+would then try to lazily fetch missing objects from the repository
+itself, which is pointless.</p>
+</div>
+<div class="paragraph">
+<p>As this is a multi-valued setting, you can add more than one
+repository via <span class='synopsis'><code>git</code> <code>config</code> (<code>--global</code>|<code>--system</code>) <code>--add</code></span>. To reset the
+list of trusted repositories (e.g., to override any such repositories
+specified in the system config), add an <span class='synopsis'><code>uploadpack.lazyFetchTrusted</code></span>
+entry with an empty value.</p>
+</div>
+<div class="paragraph">
+<p>Note that this configuration variable is only respected when it is
+specified in protected configuration (see <a href="#SCOPES">SCOPES</a>). This prevents
+untrusted repositories from tampering with this value.</p>
+</div>
 </dd>
 <dt class="hdlist1" id="Documentation/git-config.txt-urlltbasegtinsteadOf"><a id="Documentation/git-config.txt-urlbaseinsteadOf" class="anchor" href="#Documentation/git-config.txt-urlbaseinsteadOf"></a>url.&lt;base&gt;.insteadOf </dt>
 <dd>
