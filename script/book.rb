@@ -14,6 +14,7 @@ class Book
     "es" => "progit/progit2-es",
     "fr" => "progit/progit2-fr",
     "gr" => "progit2-gr/progit2",
+    "hu" => "dabzse/progit2",
     "id" => "progit/progit2-id",
     "it" => "progit/progit2-it",
     "ja" => "progit/progit2-ja",
