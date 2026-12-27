@@ -1,0 +1,340 @@
+git-worktree(1)
+===============
+
+名稱
+--
+git-worktree - 管理多個工作樹
+
+
+概要
+--
+[synopsis]
+git worktree add [-f] [--detach] [--checkout] [--lock [--reason <字串>]]
+		 [--orphan] [(-b | -B) <新分支>] <路徑> [<提交指示元>]
+git worktree list [-v | --porcelain [-z]]
+git worktree lock [--reason <字串>] <工作樹>
+git worktree move <工作樹> <新路徑>
+git worktree prune [-n] [-v] [--expire <過期時間>]
+git worktree remove [-f] <工作樹>
+git worktree repair [<路徑>...]
+git worktree unlock <工作樹>
+
+描述
+--
+
+管理附屬於同一儲存庫的多個工作樹。
+
+一個 Git 儲存庫可以支援多個工作樹，允許您一次簽出多個分支。透過 `git worktree add` 新增一個工作樹，該工作樹與儲存庫關聯，並包含額外的中繼資料，用以區分該工作樹與同一儲存庫中的其他工作樹。工作樹，連同這些中繼資料，被稱為「工作樹」。
+
+這個新的工作樹稱為「連結工作樹」，與 linkgit:git-init[1] 或 linkgit:git-clone[1] 所準備的「主工作樹」相對。一個儲存庫擁有一個主工作樹（若它不是裸儲存庫）以及零個或多個連結工作樹。當您完成連結工作樹的使用後，請使用 `git worktree remove` 將其移除。
+
+在其最簡單的形式中， `git worktree add <路徑>` 自動建立一個新的分支，其名稱是 _<路徑>_ 的最後一個組成部分，如果您計劃在一個新的主題上工作，這很方便。例如， `git worktree add ../hotfix` 建立了新的分支 `hotfix` ，並在路徑 `../hotfix` 處簽出它。如果要在一個新的工作樹中處理現有的分支，可以使用 `git worktree add <路徑> <分支>` 。另一方面，如果您只是打算做一些實驗性的修改，或者在不影響現有開發的情況下進行測試，建立一個不與任何分支相關聯的 "拋棄式 "工作樹通常是很方便的。例如， `git worktree add -d <路徑>` 在與目前分支相同的提交中，建立一個帶有分離 `HEAD` 的新工作樹。
+
+如果刪除工作樹時未使用 `git worktree remove`，其存放在儲存庫中的管理檔案（請參閱下文的 <<DETAILS,詳細資訊>>）最終會被自動清理（請參閱 linkgit:git-config[1] 中的 `gc.worktreePruneExpire`）。也可以在主工作樹或任一連結工作樹執行 `git worktree prune`，清理失效的管理檔案。
+
+如果一個連結的工作樹儲存在便攜裝置或網路共享上，而這些裝置並不總是被掛載，您可以透過釋出 `git worktree lock` 命令來防止其管理檔案被修剪，可以使用選項 `--reason` 來解釋為什麼工作樹被鎖定。
+
+命令
+--
+add <路徑> [<提交指示元>]::
+
+在 _<路徑>_ 建立工作樹，並將 _<提交指示元>_ 指定的提交簽出到其中。新工作樹連結到目前的儲存庫；除了每個工作樹各自擁有的檔案（如 `HEAD`、`index` 等）以外，其餘內容都共用。為了方便起見，_<提交指示元>_ 也可以只寫一個「`-`」，意思與 `@{-1}` 相同。
++
+如果 `<commit-ish>` 是分支名稱（稱其為 `<branch>`），但找不到該分支，且未使用 `-b`、`-B` 或 `--detach`，卻在恰好一個遠端（稱其為 `<remote>`）中存在名稱相符的追蹤分支，則視為等同於：
++
+------------
+$ git worktree add --track -b <分支> <路徑> <遠端儲存庫>/<分支>
+------------
++
+如果該分支存在於多個遠端，並且其中一個是由 `checkout.defaultRemote` 組態變數命名的，為了消除歧義，Git 會選用該遠端儲存庫，即使 `<分支>` 在所有遠端中並不唯一。將其設為例如 `checkout.defaultRemote=origin` ，以便在 `<分支>` 不明確但存在於 `origin` 遠端時，總是從那裡簽出遠端分支。參見 linkgit:git-config[1] 中的 `checkout.defaultRemote`。
++
+如果省略了 `<commit-ish>` 且未使用 `-b`、`-B` 或 `--detach`，則作為方便起見，新的工作樹將與一個以 `$(basename <path>)` 命名的分支（稱為 `<branch>`）相關聯。如果 `<branch>` 不存在，系統會自動建立一個基於 `HEAD` 的新分支，如同指定了 `-b <branch>` 一般。如果 `<branch>` 已存在，則僅當該分支未在其他工作樹中被簽出時，才會在新的工作樹中簽出；否則，命令將拒絕建立工作樹（除非使用 `--force`）。
++
+若省略 _<commit-ish>_，且未指定 `--detach` 或 `--orphan`，同時也沒有有效的本機分支（若指定 `--guess-remote` 則包含遠端分支），則作為便利措施，新工作樹將關聯至一個名為 _<branch>_ 的新生分支（若未指定 `-b` 或 `-B`，則名稱取自 `$(basename <path>)`），如同傳入 `--orphan` 參數般。若儲存庫設定了遠端，且使用了 `--guess-remote`，但本機與遠端皆無分支，則命令會失敗並顯示警告，提醒使用者先從遠端抓取（或透過使用 `-f`/`--force` 來覆蓋）。
+
+`list`::
+
+列出各工作樹的詳細資訊。先列主工作樹，再列各個連結工作樹。輸出包括是否為裸儲存庫、目前簽出的版本和分支（沒有分支時顯示 「detached HEAD」）。鎖定的工作樹標為 「locked」，可用 `prune` 清理的工作樹標為 「prunable」。
+
+`lock`::
+
+如果一個工作樹在行動式裝置或網路共享上，而這個裝置或網路共享並不總是被掛載，請鎖定它以防止其管理檔案被自動修剪。這也可以防止它被移動或刪除。可以選擇用 `--reason` 選項來指定鎖定的原因。
+
+`move`::
+
+將一個工作樹移動到一個新的位置。注意，主工作樹或包含子模組的連結工作樹不能用此命令移動。(然而，如果您手動移動主工作樹，`git worktree repair` 命令可以重新建立與連結工作樹的連線。）
+
+`prune`::
+
+刪除 `$GIT_DIR/worktrees` 中工作樹的工作目錄遺失的工作樹資訊。在手動移除不再需要的工作目錄後很有用（但下次若要如此操作，請使用「git worktree remove」）。此外，若您將工作目錄_ 移動_至其他位置，導致工作樹資訊變成懸空，請參閱「git worktree repair」以將工作樹重新連線至新的工作目錄位置。
+
+`remove`::
+
+移除一個工作樹。只有乾淨的工作樹（沒有未追蹤檔案，且已追蹤檔案均未修改）可以被刪除。髒工作樹或有子模組的工作樹可以用 `--force` 刪除。主工作樹不能被刪除。
+
+repair [<路徑>...]::
+
+在可能的話，修復工作樹的管理檔案，若它們因外部因素而損壞或過時。
++
+例如，如果主工作樹（或裸儲存庫）被移動，連結工作樹將無法找到它。在主工作樹中執行 `repair` 將重新建立從連結工作樹到主工作樹的連線。
++
+同樣地，如果未使用 `git worktree move` 就移動了連結工作樹，主工作樹（或裸儲存庫）將無法找到它。在剛移動的工作樹中執行 `repair` 將重新建立連線。如果有多個連結工作樹被移動，則需從任一工作樹執行 `repair`，並分別將各樹的新 `<路徑>` 作為引數，即可重新建立與所有指定路徑的連線。
++
+如果主工作樹和連結工作樹都被手動移動或複製，那麼在主工作樹中執行 `repair` 並指定每個連結工作樹的新 `<路徑>` 將重新建立兩個方向的所有連線。
+
+`unlock`::
+
+解鎖一個工作樹，允許它被修剪、移動或刪除。
+
+選項
+--
+
+`-f`::
+`--force`::
+	預設情況下，`add` 會拒絕建立新的工作樹，若 `<commit-ish>` 為分支名稱且已被其他工作樹簽出，或若 `<path>` 已分配給某個工作樹但已遺失（例如，若 `<path>` 遭手動刪除）。此選項可覆蓋這些防護措施。若要新增遺失但已鎖定之工作樹路徑，請指定 `--force` 兩次。
++
+`move` 拒絕移動一個被鎖定的工作樹，除非 `--force` 被指定兩次。如果目的地已經被分配給其他工作樹，但沒有找到（例如，如果 `<新路徑>` 被手動刪除），那麼 `--force` 允許移動；如果目的地被鎖定，則使用 `--force` 兩次。
++
+`remove` 在沒有使用 `--force` 時，會拒絕刪除不潔淨的工作樹。若要刪除已鎖定之工作樹，則需指定 `--force` 兩次。
+
+-b <新分支>::
+-B <新分支>::
+	透過 `add`，建立一個名為 `<新分支>` 的新分支，從 `<提交指示元>` 開始，並將 `<新分支>` 簽出到新的工作樹。如果省略了 `<提交指示元>`，則預設為 `HEAD`。預設情況下，如果一個新的分支已經存在，`-b` 會拒絕建立它。`-B` 則不會拒絕建立，將 `<新分支>` 重置為 `<提交指示元>`。
+
+`-d`::
+`--detach`::
+	使用 `add` 時，會將 `HEAD` 從新工作樹中解除參照。請參閱 linkgit:git-checkout[1] 中的「解除參照的 HEAD」。
+
+`--checkout`::
+`--no-checkout`::
+	預設情況下，`add` 會簽出 `<提交指示元>`，然而，`--no-checkout` 可以用來抑制簽出，以便進行自訂，比如設定稀疏簽出。參見 linkgit:git-read-tree[1] 中的 "稀疏簽出"。
+
+`--guess-remote`::
+`--no-guess-remote`::
+	執行 `worktree add <路徑>` 且未給出 _<提交指示元>_ 時，如果恰好有一個遠端中的追蹤分支與 _<路徑>_ 的最後一個分量同名，Git 就從該遠端追蹤分支建立新分支，並將它設為新分支的上游。如果有多個相符項目，命令會失敗；如果沒有相符項目，則從 `HEAD` 建立新分支。
++
+這也可以透過使用 `worktree.guessRemote` 組態選項設為預設行為。
+
+`--relative-paths`::
+`--no-relative-paths`::
+	使用相對路徑或絕對路徑（預設）來連結工作樹。會覆蓋 `worktree.useRelativePaths` 組態選項，參見 linkgit:git-config[1]。
++
+使用 `repair` 時，即便連結正確，只要絕對/相對形式不比對，也會更新連結檔案。
+
+`--track`::
+`--no-track`::
+	建立新分支時，若 `<commit-ish>` 為分支，則將其標記為新分支的「上游」。若 `<commit-ish>` 為遠端追蹤分支，則預設會標記為「上游」。詳細資訊請參閱 linkgit:git-branch[1] 中的 `--track`。
+
+`--lock`::
+	在建立後保持工作樹的鎖定。這相當於在 `git worktree add` 之後執行 `git worktree lock` ，但沒有資源競爭。
+
+`-n`::
+`--dry-run`::
+	在使用 `prune` 時，不會刪除任何檔案；只會報告它要刪除的東西。
+
+`--orphan`::
+	使用 `add` 使新的工作樹和索引為空，並將工作樹與名為 `<new-branch>` 的新孤兒/未出生分支關聯起來。
+
+`--porcelain`::
+	使用 `list` 時，指令稿會以易於解析的格式輸出。這種格式在不同的 Git 版本和使用者設定下都會保持穩定。建議與 `-z` 搭配使用。詳見下文。
+
+`-z`::
+	當 `--porcelain` 與 `list` 一起指定時，用 _NUL_ 而不是換行來結束每一行。這使得在工作樹路徑包含換行字元時，可以解析輸出。
+
+`-q`::
+`--quiet`::
+	使用 `add` 時，請抑制反饋訊息。
+
+`-v`::
+`--verbose`::
+	使用 `prune`，報告所有移除項目。
++
+用 `list`，輸出關於工作樹的額外資訊（見下文）。
+
+`--expire <時間>`::
+	使用 `prune` 時，僅會淘汰超過 _<time>_ 的遺失工作樹。
++
+使用 `list`，若遺失的工作樹年齡超過 _<time>_，則將其標註為可修剪。
+
+`--reason <字串>`::
+	用 `lock` 或用 `add --lock`，解釋為什麼工作樹被鎖定。
+
+<工作樹>::
+	工作樹可以透過相對或絕對路徑來辨識。
++
+如果工作樹路徑的最後幾個元件在工作樹中是唯一的，則可用來識別工作樹。例如，若您僅有兩個工作樹，分別位於 `/abc/def/ghi` 與 `/abc/def/ggg`，則使用 `ghi` 或 `def/ghi` 就足以指向前一個工作樹。
+
+參照
+--
+當使用多個工作樹時，部分參照為所有工作樹所共用，但其他參照則僅特定於單一工作樹。例如，`HEAD` 即為各工作樹所不同。本節說明共用規則，以及如何從一個工作樹存取另一個工作樹的參照。
+
+一般而言，所有根參照和虛擬參照都由各工作樹獨立維護，而以 `refs/` 開頭的參照由各工作樹共享，但以下前綴除外：
+
+ - `refs/bisect/`
+
+ - `refs/rewritten/`
+
+ - `refs/worktree/`
+
+日後不會擴充這份清單。新設的工作樹專屬參照都應建立在 `refs/worktree/` 下。
+
+可透過 `main-worktree` 和 `worktrees` 這兩個特殊路徑，從其他工作樹存取工作樹專屬參照。前者可存取主工作樹的專屬參照，後者則可存取所有連結工作樹的專屬參照。
+
+例如，`main-worktree/HEAD` 或 `main-worktree/refs/bisect/good` 分別解析到與主工作樹的 `HEAD` 和 `refs/bisect/good` 相同的值。類似地，`worktrees/foo/HEAD` 或 `worktrees/bar/refs/bisect/bad` 與 `$GIT_COMMON_DIR/worktrees/foo/HEAD` 和 `$GIT_COMMON_DIR/worktrees/bar/refs/bisect/bad` 相同。
+
+要存取參照，最好不要直接在 `$GIT_DIR` 中尋找。相反，使用 linkgit:git-rev-parse[1] 或 linkgit:git-update-ref[1] 這樣的命令可以正確處理參照。
+
+組態檔
+---
+預設情況下，資源庫的 `config` 檔案在所有工作樹上共享。如果組態變數 `core.bare` 或 `core.worktree` 存在於公共組態檔中，並且 `extensions.worktreeConfig` 被停用，那麼它們將只適用於主工作樹。
+
+為了對工作樹進行特定設定，您可以開啟 `worktreeConfig` 擴充，例如：
+
+------------
+$ git config extensions.worktreeConfig true
+------------
+
+在這種模式下，特定的設定保持在 `git rev-parse --git-path config.worktree` 所指向的路徑中。您可以用 `git config --worktree` 新增或更新該檔案中的設定。舊版本的Git會拒絕存取帶有這個擴充的儲存庫。
+
+注意，在這個檔案中，`core.bare` 和 `core.worktree` 的例外情況已經消失。如果它們存在於 `$GIT_DIR/config` 中，您必須把它們移到主工作樹的 `config.worktree` 中。您也可以藉此機會審查和移動其他您不想共享到所有工作樹的設定：
+
+ - `core.worktree` 不應該被共享。
+
+ - 當 `core.bare` 設為 `true` 時，不應共享。
+
+ - `core.sparseCheckout` 不應該被共享，除非您確信您總是對所有工作樹使用稀疏簽出。
+
+請參見 linkgit:git-config[1] 中 `extensions.worktreeConfig` 的文件以了解更多詳細資訊。
+
+[[DETAILS]]
+詳細資訊
+----
+每個連結工作樹在儲存庫的 `$GIT_DIR/worktrees` 目錄下都有一個私有子目錄。私有子目錄的名稱通常是被連結的工作樹路徑的基本名稱，但可能加上一個數字以使成為唯一目錄。例如，當 `$GIT_DIR=/path/main/.git` 時，命令 `git worktree add /path/other/test-next next` 會在 `/path/other/test-next` 中建立連結工作樹，同時建立一個 `$GIT_DIR/worktrees/test-next` 目錄（如果 `test-next` 已經被佔用，則建立 `$GIT_DIR/worktrees/test-next1` ）。
+
+在一個連結工作樹中，`$GIT_DIR` 設為指向這個私有目錄（例如，例子中的 `/path/main/.git/worktrees/test-next`），`$GIT_COMMON_DIR` 會被設為指向主工作樹的 `$GIT_DIR`（例如，`/path/main/.git`）。這些設定是在位於連結工作樹頂級目錄的 `.git` 檔案中進行的。
+
+透過 `git rev-parse --git-path` 進行路徑解析時，會根據路徑使用 `$GIT_DIR` 或 `$GIT_COMMON_DIR`。例如，在連結的工作樹中，`git rev-parse --git-path HEAD` 回傳 `/path/main/.git/worktrees/test-next/HEAD` （而不是 `/path/other/test-next/.git/HEAD` 或 `/path/main/.git/HEAD`），而 `git rev-parse --git-path refs/heads/master` 使用 `$GIT_COMMON_DIR`，並回傳 `/path/main/.git/refs/heads/master`，因為除了 `refs/bisect`、`refs/worktree` 和 `refs/rewritten`，所有工作樹都共享參照。
+
+請參閱 linkgit:gitrepository-layout[5] 以取得更多資訊。經驗法則是，當您需要直接存取 `$GIT_DIR` 內的物件時，不要假設該路徑屬於 `$GIT_DIR` 或 `$GIT_COMMON_DIR`。請使用 `git rev-parse --git-path` 來取得最終路徑。
+
+如果您手動移動一個連結工作樹，您需要更新該項目目錄下的 `gitdir` 檔案。例如，如果一個連結工作樹被移到 `/newpath/test-next`，而它的 `.git` 檔案指向 `/path/main/.git/worktrees/test-next`，那麼更新 `/path/main/.git/worktrees/test-next/gitdir` 以參照 `/newpath/test-next`。除此之外，更好的選擇是，執行 `git worktree repair` 來自動重新建立連線。
+
+為了防止 `$GIT_DIR/worktrees` 項目被修剪（這在某些情況下很有用，比如該項目的工作樹儲存在便攜裝置上），使用 `git worktree lock` 命令，它會在項目的目錄中新增一個名為 `locked` 的檔案。該檔案包含純文字的原因。例如，如果一個連結工作樹的 `.git` 檔案指向 `/path/main/.git/worktrees/test-next`，那麼一個名為 `/path/main/.git/worktrees/test-next/locked` 的檔案將阻止 `test-next` 項目被剪除。詳情見linkgit:gitrepository-layout[5]。
+
+當 `extensions.worktreeConfig` 被啟用時，在 `.git/config` 之後會讀取 `.git/worktrees/<id>/config.worktree` 的組態檔。
+
+清單輸出格式
+------
+`worktree list` 命令有兩種輸出格式。預設格式在同一行中分欄顯示詳細資料。例如：
+
+------------
+$ git worktree list
+/path/to/bare-source            (bare)
+/path/to/linked-worktree        abcd1234 [master]
+/path/to/other-linked-worktree  1234abc  (detached HEAD)
+------------
+
+該命令也會根據每個工作樹的狀態顯示註解。這些註解如下：
+
+ * `locked`，如果工作樹被鎖定。
+ * `prunable`，如果工作樹可以透過 `git worktree prune` 進行修剪。
+
+------------
+$ git worktree list
+/path/to/linked-worktree    abcd1234 [master]
+/path/to/locked-worktree    acbd5678 (brancha) locked
+/path/to/prunable-worktree  5678abc  (detached HEAD) prunable
+------------
+
+對於這些註解，也可能有一個原因，這可以透過verbose模式看到。然後註解被移到下一行縮排，後面是附加資訊。
+
+------------
+$ git worktree list --verbose
+/path/to/linked-worktree              abcd1234 [master]
+/path/to/locked-worktree-no-reason    abcd5678 (detached HEAD) locked
+/path/to/locked-worktree-with-reason  1234abcd (brancha)
+	locked: worktree path is mounted on a portable device
+/path/to/prunable-worktree            5678abc1 (detached HEAD)
+	prunable: gitdir file points to non-existent location
+------------
+
+注意，如果有額外的資訊，註解將被移到下一行，否則它將與工作樹本身保持在同一行。
+
+Porcelain 格式
+~~~~~~~~~~~~
+Porcelain 格式的每個屬性佔一行。若指定了 `-z`，則各行以 NUL（空字元）而不是換行字元終止。屬性由標籤和值組成，兩者之間以一個空格分隔。布林屬性（如 `bare` 和 `detached`）只列出標籤，並且僅在值為 true 時出現。某些屬性（如 `locked`）可能只列出標籤，也可能根據是否提供原因而帶有值。工作樹的第一個屬性總是 `worktree`；空行表示記錄結束。例如：
+
+------------
+$ git worktree list --porcelain
+worktree /path/to/bare-source
+bare
+
+worktree /path/to/linked-worktree
+HEAD abcd1234abcd1234abcd1234abcd1234abcd1234
+branch refs/heads/master
+
+worktree /path/to/other-linked-worktree
+HEAD 1234abc1234abc1234abc1234abc1234abc1234a
+detached
+
+worktree /path/to/linked-worktree-locked-no-reason
+HEAD 5678abc5678abc5678abc5678abc5678abc5678c
+branch refs/heads/locked-no-reason
+locked
+
+worktree /path/to/linked-worktree-locked-with-reason
+HEAD 3456def3456def3456def3456def3456def3456b
+branch refs/heads/locked-with-reason
+locked reason why is locked
+
+worktree /path/to/linked-worktree-prunable
+HEAD 1233def1234def1234def1234def1234def1234b
+detached
+prunable gitdir 檔案指向不存在的位置
+
+------------
+
+除非使用 `-z`，否則鎖定原因中任何「不尋常」的字元（例如換行）都會被跳脫，且整個原因會依照 `core.quotePath` 組態變數的說明進行引用（見 linkgit:git-config[1]）。例如：
+
+------------
+$ git worktree list --porcelain
+...
+locked "reason\nwhy is locked"
+...
+------------
+
+範例
+--
+您正在進行重構工作，您的老闆進來了，要求您立即修復一些東西。您通常會使用linkgit:git-stash[1]來暫時儲存您的修改，然而您的工作樹處於如此混亂的狀態（有新的、被移動的、被刪除的檔案，以及其他散落的碎片），您不想冒險去打擾它。相反，您建立了一個暫時的連結工作樹來進行緊急修復，完成後將其刪除，然後繼續您先前的重構工作階段。
+
+------------
+$ git worktree add -b emergency-fix ../temp master
+$ pushd ../temp
+# ……在此修改程式碼……
+$ git commit -a -m 'emergency fix for boss'
+$ popd
+$ git worktree remove ../temp
+------------
+
+組態
+--
+
+本節中此行之下的內容皆為從 linkgit:git-config[1] 文件中有選擇性地摘錄。其內容與該處相同：
+[]
+
+`worktree.guessRemote`::
+	若未指定分支，也未使用 `-b`、`-B` 或 `--detach`，`git worktree add` 預設會從 `HEAD` 建立新分支。若 `worktree.guessRemote` 設為 true，`git worktree add` 會嘗試尋找與新分支名稱唯一相符的遠端追蹤分支。若找到此類分支，則將其检出並設為新分支的上游。若找到多個相符項目，命令會失敗；若找不到相符項目，則退回到從目前的 `HEAD` 建立新分支。
+
+`worktree.useRelativePaths`::
+	使用相對路徑（值為 "`true`" 時）或絕對路徑（值為 "`false`" 時）來連結工作樹。這對於儲存庫和工作樹可能會在不同位置或環境之間移動的部署場景尤其有用。預設值為 "`false`"。
++
+請注意，將 `worktree.useRelativePaths` 設為 "`true`" 意味著同時啟用 `extensions.relativeWorktrees` 設定（見 linkgit:git-config[1]），因此它將與舊版本 Git 不相容。
+[]
+
+已知錯誤
+----
+多重簽出總體上仍處於實驗階段，且對子模組的支援尚不完整。我們不建議對一個儲存庫進行多重簽出。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

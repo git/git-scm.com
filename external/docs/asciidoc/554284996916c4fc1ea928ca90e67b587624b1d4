@@ -1,0 +1,210 @@
+git-daemon(1)
+=============
+
+名稱
+--
+git-daemon - 一個非常簡單的git儲存庫伺服器
+
+概要
+--
+[synopsis]
+git daemon [--verbose] [--syslog] [--export-all]
+	     [--timeout=<n>] [--init-timeout=<n>] [--max-connections=<n>]
+	     [--strict-paths] [--base-path=<路徑>] [--base-path-relaxed]
+	     [--user-path | --user-path=<路徑>]
+	     [--interpolated-path=<路徑模板>]
+	     [--reuseaddr] [--detach] [--pid-file=<檔案>]
+	     [--enable=<服務>] [--disable=<服務>]
+	     [--allow-override=<服務>] [--forbid-override=<服務>]
+	     [--access-hook=<路徑>] [--[no-]informative-errors]
+	     [--inetd |
+	      [--listen=<主機名稱或IP地址>] [--port=<n>]
+	      [--user=<使用者> [--group=<組>]]]
+	     [--log-destination=(stderr|syslog|none)]
+	     [<目錄>...]
+
+描述
+--
+一個非常簡單的 TCP Git 常駐程式，通常在埠 "DEFAULT_GIT_PORT"（即 9418）上進行監聽。它等待一個要求提供服務的連線，如果該服務被啟用，它將提供服務。
+
+它會驗證該目錄是否包含「git-daemon-export-ok」檔案，若未以這種方式明確標記為可匯出，則會拒絕匯出任何 Git 目錄（除非指定 `--export-all` 參數）。若將某些目錄路徑作為 `git daemon` 引數傳遞，則提供的內容僅限於這些目錄內的儲存庫。
+
+預設情況下，僅啟用 `upload-pack` 服務，該服務供 `git fetch-pack` 與 `git ls-remote` 用戶端使用，而這些用戶端則由 `git fetch`、`git pull` 和 `git clone` 所呼叫。
+
+這非常適合於唯讀更新，即從 Git 儲存庫拉取。
+
+還存在一個 `upload-archive`，為 `git archive` 服務。
+
+選項
+--
+`--strict-paths`::
+	精確比對路徑（即不允許「/foo/repo」，而實際路徑為「/foo/repo.git」或「/foo/repo/.git」），且不使用與使用者相關的路徑。當啟用此選項且未提供目錄引數時，`git daemon` 將拒絕啟動。
+
+`--base-path=<路徑>`::
+	將所有的路徑請求重新對映為相對於給定路徑的請求。這有點像 "Git root"--如果您在 `example.com` 上用 `--base-path=/srv/git` 執行 `git daemon`，那麼如果您以後試圖拉 `git://`example.com`/hello.git`，`git daemon` 將把路徑解釋為 `/srv/git/hello.git`。
+
+`--base-path-relaxed`::
+	如果啟用了 `--base-path`，但尋找儲存庫失敗，使用此選項可讓 `git daemon` 不加基礎路徑前綴再尋找一次。這樣可以逐步改用 `--base-path`，同時繼續支援舊路徑。
+
+`--interpolated-path=<路徑模板>`::
+	為支援虛擬主機，可使用插值路徑模板來動態建構替代路徑。該模板支援由客戶提供的目標主機名稱 %H（已轉換為全小寫）、%CH 對應規範主機名稱、%IP 對應伺服器 IP 位址、%P 對應連接埠號碼，以及 %D 對應命名儲存庫的絕對路徑。插值後，會將路徑與目錄清單進行驗證。
+
+`--export-all`::
+	允許從所有看起來像 Git 儲存庫的目錄（有 'objects' 和 'refs' 子目錄）提取，即使它們沒有 `git-daemon-export-ok` 檔案。
+
+`--inetd`::
+	將伺服器作為 inetd 服務執行。隱含 `--syslog`（可通過 `--log-destination=` 覆蓋）。與 `--detach`、`--port`、`--listen`、`--user` 和 `--group` 不相容。
+
+`--listen=<主機名稱或 IP 位址>`::
+	在指定 IP 地址或主機名稱上監聽。可使用 IPv4 地址；若支援 IPv6，也可使用 IPv6 地址。如果不支援 IPv6，則也不支援 `--listen=<主機名稱>`，必須為 `--listen` 指定 IPv4 地址。可多次指定。與 `--inetd` 不相容。
+
+`--port=<n>`::
+	在另一個埠上監聽。與 `--inetd` 選項不相容。
+
+`--init-timeout=<n>`::
+	從建立連線到收到客戶端請求之間的超時（以秒為單位）（通常是一個相當低的值，因為這基本上應該是即時的）。
+
+`--timeout=<n>`::
+	特定用戶端子請求的超時（單位：秒）。這包括伺服器處理子請求的時間和等待下一個用戶端請求的時間。
+
+`--max-connections=<n>`::
+	最大併發客戶數，預設為 32。設為零表示沒有限制。
+
+`--syslog`::
+	是 `--log-destination=syslog` 的簡稱。
+
+`--log-destination=<目標>`::
+	將日誌訊息傳送到指定目標。此選項不隱含 `--verbose`，因此預設只記錄錯誤。_<目標>_ 必須是以下值之一：
++
+--
+`stderr`::
+	寫入標準錯誤。請注意，若指定了 `--detach`，該程式會與真正的標準錯誤斷開連線，使得此目的地實際上等同於 `none`。
+`syslog`::
+	寫入 syslog，使用 `git-daemon` 識別字。
+`none`::
+	停用所有日誌記錄。
+--
++
+若指定了 `--inetd` 或 `--detach`，預設的目標是 `syslog`，否則是 `stderr`。
+
+`--user-path`::
+`--user-path=<路徑>`::
+	允許在請求中使用 {tilde} 使用者符號。當沒有指定引數時，對 git://host/{tilde}alice/foo 的請求會被視為存取使用者 `alice` 的家目錄下的 'foo' 儲存庫的請求。若指定了 `--user-path=path`，同樣的請求將被視為存取使用者 `alice` 的家目錄下的 `path/foo` 儲存庫。
+
+`--verbose`::
+	記錄有關傳入連線和請求檔案的詳細資訊。
+
+`--reuseaddr`::
+	在繫結監聽通訊端時使用 `SO_REUSEADDR`。這允許伺服器重新啟動，而不必等待舊的連線超時。
+
+`--detach`::
+	脫離 shell 執行。隱含 `--syslog`。
+
+`--pid-file=<檔案>`::
+	將行程 ID 儲存到 _<檔案>_。若常駐程式是在 `--inetd` 下執行，則忽略此選項。
+
+`--user=<使用者>`::
+`--group=<群組>`::
+	在進入服務迴圈之前，變更 daemon 的 uid 和 gid。若僅指定 `--user` 而未指定 `--group`，則會使用該使用者的主要群組 ID。此選項的值會傳給 `getpwnam(3)` 和 `getgrnam(3)`，不支援數值 ID。
++
+提供這些選項在使用 `--inetd` 時會造成錯誤；若需要，請在啟動 `git daemon` 之前，透過 inetd 服務來達成相同目的。
++
+如同許多會切換使用者 ID 的程式，常駐程式在執行 git 程式（例如 `upload-pack` 和 `receive-pack`）時，不會重置 `HOME` 等環境變數。使用此選項時，您可能還想在啟動常駐程式之前設定並匯出 `HOME`，使其指向 _<user>_ 的家目錄，並確保該目錄下的任何 Git 組態檔可由 _<user>_ 讀取。
+
+`--enable=<服務>`::
+`--disable=<服務>`::
+	在全站範圍內預設啟用/停用該服務。請注意，如果一個全站停用的服務被標記為可重寫，並且儲存庫用組態項目啟用了該服務，那麼它仍然可以在每個儲存庫中啟用。
+
+`--allow-override=<服務>`::
+`--forbid-override=<服務>`::
+	允許/禁止用每個儲存庫的設定來覆蓋全站的預設值。預設情況下，所有的服務都可以被覆蓋。
+
+`--informative-errors`::
+`--no-informative-errors`::
+	啟用詳細錯誤訊息後，git-daemon 會區分「儲存庫不存在」和「儲存庫未匯出」等情況，並向用戶端報告。這對用戶端更方便，但可能會洩露未匯出儲存庫的存在。未啟用時，所有錯誤均向用戶端報告為「存取被拒絕」。預設使用 `--no-informative-errors`。
+
+`--access-hook=<路徑>`::
+	每次用戶端連線時，首先執行 <路徑> 指定的外部命令，以服務名稱（如 "upload-pack"）、儲存庫的路徑、主機名稱（%H）、規範主機名稱（%CH）、IP 地址（%IP）和 TCP 埠（%P）作為其命令列引數。外部命令可以透過以非零狀態退出來決定拒絕該服務（或透過以零狀態退出來允許它）。在做出這個決定時，它還可以檢視 $REMOTE_ADDR 和 `$REMOTE_PORT` 環境變數來了解請求者的情況。
++
+外部命令可以選擇在其標準輸出中寫入一行，在拒絕服務時作為錯誤訊息傳送給請求者。
+
+_<目錄>_::
+	其餘引數提供目錄清單。若指定了任何目錄，則 `git-daemon` 進程僅在所請求的目錄位於其中一個目錄內時，才會提供該目錄。若指定了 `--strict-paths`，則所請求的目錄必須與清單中的目錄之一完全相符。
+
+服務
+--
+
+這些服務可以透過該命令的命令列選項全域性啟用/停用。如果需要更精細的控制（例如，允許 `git archive` 只在常駐程式所服務的幾個選定的儲存庫中執行），可以使用每個儲存庫的組態檔來啟用或停用它們。
+
+upload-pack::
+	它為 `git fetch-pack` 和 `git ls-remote` 用戶端服務。它預設是啟用的，但儲存庫可以透過設定 `daemon.uploadpack` 組態項目為 `false` 來停用它。
+
+upload-archive::
+	這為 `git archive --remote` 服務。它預設是停用的，但儲存庫可以透過設定 `daemon.uploadarch` 組態項目為 `true` 來啟用它。
+
+receive-pack::
+	此服務供 `git send-pack` 用戶端使用，允許匿名推送。預設情況下此功能已停用，因為該通訊協定中沒有驗證機制（換句話說，任何人都可以將任何內容推送到儲存庫，甚至包含刪除參照）。此服務僅適用於封閉的區域網路環境，且所有使用者皆為可信賴者。若要啟用此服務，請將 `daemon.receivepack` 組態項目設定為 `true`。
+
+範例
+--
+我們在 /etc/services 中假設如下::
++
+------------
+$ grep 9418 /etc/services
+git		9418/tcp		# Git 版本控制系統
+------------
+
+'git daemon' 作為 inetd 伺服器::
+	要把 'git daemon' 設為 inetd 服務，處理 `/pub/foo` 或 `/pub/bar` 內的任何儲存庫，在 `/etc/inetd` 中放入如下項目，全部放在一行：
++
+------------------------------------------------
+	git stream tcp nowait nobody  /usr/bin/git
+		git daemon --inetd --verbose --export-all
+		/pub/foo /pub/bar
+------------------------------------------------
+
+
+以 `inetd` 伺服器運作的 'git daemon'，用於虛擬主機::
+	要將 'git daemon' 設為 inetd 服務，處理不同的虛擬主機 `www.example.com` 和 `www.example.org` 的儲存庫，在 `/etc/inetd` 中放置如下項目，全部在一行：
++
+------------------------------------------------
+	git stream tcp nowait nobody /usr/bin/git
+		git daemon --inetd --verbose --export-all
+		--interpolated-path=/pub/%H%D
+		/pub/www.example.org/software
+		/pub/www.example.com/software
+		/software
+------------------------------------------------
++
+在本範例中，根目錄 `/pub` 將包含每個支援的虛擬主機名稱對應的子目錄。此外，兩台主機皆以 `git://www.example.com/software/repo.git` 的方式提供儲存庫。對於 1.4.0 之前的用戶端，也可以從 `/software` 建立指向適當預設儲存庫的符號連結。
+
+
+'git daemon' 作為虛擬主機的常規守護程式::
+	要把 `git daemon` 設定為一個常駐的、非 inetd 的服務，以根據 IP 位址來處理多個虛擬主機的儲存庫，可以像這樣啟動 daemon：
++
+------------------------------------------------
+	git daemon --verbose --export-all
+		--interpolated-path=/pub/%IP/%D
+		/pub/192.168.1.200/software
+		/pub/10.10.220.23/software
+------------------------------------------------
++
+在本範例中，根目錄 `/pub` 將包含每個支援的虛擬主機 IP 對應的子目錄。儘管儲存庫仍可透過主機名稱存取，但前提是它們必須對應這些 IP 地址。
+
+選擇性地啟用/停用每個儲存庫的服務::
+	要啟用 `git archive --remote` 並停用 `git fetch`，在儲存庫的組態檔中要有以下內容（也就是在 `HEAD`、'refs' 和 'objects' 旁的 'config' 檔案）。
++
+----------------------------------------------------------------
+	[daemon]
+		uploadpack = false
+		uploadarch = true
+----------------------------------------------------------------
+
+
+環境
+--
+`git daemon` 將把 `REMOTE_ADDR` 設為連線到它的用戶端的 IP 地址，如果該 IP 地址是可用的。`REMOTE_ADDR` 將在執行服務時呼叫的掛鉤環境中可用。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

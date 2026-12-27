@@ -40,7 +40,8 @@ headings:
 <div class="verseblock">
 <pre class="content"><em>git repack</em> [-a] [-A] [-d] [-f] [-F] [-l] [-n] [-q] [-b] [-m]
 	[--window=&lt;число&gt;] [--depth=&lt;число&gt;] [--threads=&lt;число&gt;] [--keep-pack=&lt;имя-пакета&gt;]
-	[--write-midx] [--name-hash-version=&lt;число&gt;] [--path-walk]</pre>
+	[--write-midx[=&lt;режим&gt;]] [--name-hash-version=&lt;число&gt;] [--path-walk]
+	[--filter=&lt;спецификатор-фильтра&gt;] [--drop-filtered [--dry-run]]</pre>
 </div>
 </div>
 </div>
@@ -150,6 +151,23 @@ headings:
 <dd>
 <p>Записать пакет, содержащий отфильтрованные объекты, в каталог <span class='synopsis'><em><span class="hover-term" data-term="каталог">&lt;каталог&gt;</span></em></span>. Полезно только с <span class='synopsis'><code>--filter</code></span>. Это может использоваться для размещения пакета в отдельном каталоге объектов, доступ к которому осуществляется через механизм альтернатив Git. <strong>ПРЕДУПРЕЖДЕНИЕ:</strong> Если pack-файл, содержащий отфильтрованные объекты, недоступен, репозиторий может быть повреждён, так как может быть невозможно получить доступ к объектам в этом pack-файле. См. разделы <span class='synopsis'><code>objects</code></span> и <span class='synopsis'><code>objects/info/alternates</code></span> в <a href='{{< relurl "docs/gitrepository-layout/ru" >}}'>gitrepository-layout[5]</a>.</p>
 </dd>
+<dt class="hdlist1" id="git-repack---drop-filtered"> <a class="anchor" href="#git-repack---drop-filtered"></a>--drop-filtered </dt>
+<dd>
+<p>Удалить локальные объекты, соответствующие спецификации <span class='synopsis'><code>--filter</code></span>, вместо того чтобы хранить их в отдельном пакетном файле, освобождая занимаемое ими дисковое пространство. Это предназначено для частичных клонов, где отфильтрованные объекты являются объектами-обещаниями (promisor), которые остаются восстановимыми из внешнего репозитория-промисора и лениво повторно загружаются по требованию, когда они понадобятся в следующий раз.</p>
+<div class="paragraph">
+<p>Сейчас поддерживаются только большие blob, поэтому <span class='synopsis'><code>--filter=blob:limit=</code><em>&lt;n&gt;</em></span> в настоящее время является единственным принимаемым фильтром. Поскольку удалённые объекты должны быть восстановимыми, этот параметр требует настройки внешнего репозитория-промисора и отказывается работать в противном случае.</p>
+</div>
+<div class="paragraph">
+<p>Этот параметр требует <span class='synopsis'><code>-a</code></span> и подразумевает <span class='synopsis'><code>-d</code></span>: объекты удаляются путём пересоздания пакета-промисора без них и последующего удаления ставших избыточными старых пакетов, поэтому избыточные пакеты должны быть удалены, чтобы пространство действительно освободилось. Он несовместим с <span class='synopsis'><code>--filter-to</code></span> и с записью битовых карт (<span class='synopsis'><code>-b</code></span>/<span class='synopsis'><code>--write-bitmap-index</code></span>), поскольку фильтрация нарушает замыкание на одном пакете, которое требуется битовым картам. Настройка битовой карты из конфигурации на время выполнения команды молча отключается.</p>
+</div>
+<div class="paragraph">
+<p>Для удобства, поскольку удалённые объекты остаются восстановимыми путём ленивой загрузки, <span class='synopsis'><code>--drop-filtered</code></span> отказывается работать, пока выполняется другая операция (merge, rebase, am, cherry-pick, revert или bisect), чтобы избежать неожиданной сетевой загрузки посреди операции, и отказывается удалять любой blob, на который ссылается текущий индекс, поскольку такой blob был бы лишь лениво повторно загружен следующей командой, просматривающей рабочее дерево. Эти проверки пропускаются в голых репозиториях, у которых нет ни рабочего дерева, ни индекса.</p>
+</div>
+</dd>
+<dt class="hdlist1" id="git-repack---dry-run"> <a class="anchor" href="#git-repack---dry-run"></a>--dry-run </dt>
+<dd>
+<p>Имеет смысл только с <span class='synopsis'><code>--drop-filtered</code></span>. Перечислить объекты, которые были бы удалены, по одному идентификатору объекта на строку, без пересоздания каких-либо пакетов и без удаления чего-либо.</p>
+</dd>
 <dt class="hdlist1" id="git-repack--b"> <a class="anchor" href="#git-repack--b"></a>-b </dt>
 <dt class="hdlist1" id="git-repack---write-bitmap-index"> <a class="anchor" href="#git-repack---write-bitmap-index"></a>--write-bitmap-index </dt>
 <dd>
@@ -195,9 +213,40 @@ headings:
 </div>
 </dd>
 <dt class="hdlist1" id="git-repack--m"> <a class="anchor" href="#git-repack--m"></a>-m </dt>
-<dt class="hdlist1" id="git-repack---write-midx"> <a class="anchor" href="#git-repack---write-midx"></a>--write-midx </dt>
+<dt class="hdlist1" id="git-repack---write-midxltgt"> <a class="anchor" href="#git-repack---write-midx"></a> <a class="anchor" href="#git-repack---write-midxltgt"></a>--write-midx[=&lt;режим&gt;] </dt>
 <dd>
-<p>Записать индекс нескольких пакетов (см. <a href='{{< relurl "docs/git-multi-pack-index/ru" >}}'>git-multi-pack-index[1]</a>), содержащий неизбыточные пакеты.</p>
+<p>Записать индекс нескольких пакетов (см. <a href='{{< relurl "docs/git-multi-pack-index/ru" >}}'>git-multi-pack-index[1]</a>), содержащий неизбыточные пакеты. Доступны следующие режимы:</p>
+<div class="openblock">
+<div class="content">
+<div class="dlist">
+<dl>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodedefaultcodespan"> <a class="anchor" href="#git-repack-default"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodedefaultcodespan"></a><span class='synopsis'><code>default</code></span> </dt>
+<dd>
+<p>Записать единый MIDX, охватывающий все пакеты. Это
+режим по умолчанию, когда <span class='synopsis'><code>--write-midx</code></span> указан без
+явного режима.</p>
+</dd>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodeincrementalcodespan"> <a class="anchor" href="#git-repack-incremental"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodeincrementalcodespan"></a><span class='synopsis'><code>incremental</code></span> </dt>
+<dd>
+<p>Записать инкрементальную цепочку MIDX вместо единого
+плоского MIDX.</p>
+<div class="paragraph">
+<p>Без <span class='synopsis'><code>--geometric</code></span> новый слой MIDX добавляется к существующей цепочке (или начинается новая цепочка), содержащий вновь записанные пакеты и любые другие необходимые пакеты, ещё не входящие в цепочку. Существующие слои сохраняются без изменений.</p>
+</div>
+<div class="paragraph">
+<p>В сочетании с <span class='synopsis'><code>--geometric</code></span> инкрементальный режим поддерживает цепочку слоёв MIDX, которая со временем уплотняется с помощью геометрической стратегии слияния. Каждый repack создаёт новый верхний слой, содержащий вновь записанный пакет(ы). Затем соседние слои объединяются всякий раз, когда количество объектов в более новом слое превышает <span class='synopsis'><code>1/repack.midxSplitFactor</code></span> от количества объектов в следующем, более глубоком слое. Слои, не удовлетворяющие этому условию, сохраняются без изменений.</p>
+</div>
+<div class="paragraph">
+<p>В результате более новые (верхние) слои обычно содержат много небольших пакетов с относительно небольшим количеством объектов, тогда как более старые (глубокие) слои содержат меньше, но более крупных пакетов, охватывающих больше объектов. Поскольку уплотнение управляется верхушкой цепочки, более новые слои также перезаписываются чаще, чем более старые, которые затрагиваются только тогда, когда накопилось достаточно объектов, чтобы оправдать слияние в них. Это сохраняет общее количество слоёв логарифмическим относительно общего количества объектов.</p>
+</div>
+<div class="paragraph">
+<p>Только пакеты в верхнем слое MIDX рассматриваются как кандидаты для геометрического repack; пакеты в более глубоких слоях остаются нетронутыми. Если верхний слой содержит меньше пакетов, чем <span class='synopsis'><code>repack.midxNewLayerThreshold</code></span>, эти пакеты полностью исключаются из геометрии, а для любого нового пакета(ов) создаётся новый слой, не нарушая существующую цепочку.</p>
+</div>
+</dd>
+</dl>
+</div>
+</div>
+</div>
 </dd>
 <dt class="hdlist1" id="git-repack---name-hash-versionltngt"> <a class="anchor" href="#git-repack---name-hash-versionn"></a> <a class="anchor" href="#git-repack---name-hash-versionltngt"></a>--name-hash-version=&lt;n&gt; </dt>
 <dd>

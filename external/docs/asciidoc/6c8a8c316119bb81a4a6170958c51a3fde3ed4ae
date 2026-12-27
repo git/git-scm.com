@@ -1,0 +1,1140 @@
+git-format-patch(1)
+===================
+
+名称
+--
+git-format-patch - 为提交电子邮件准备补丁
+
+
+概述
+--
+[synopsis]
+git format-patch [-k] [(-o|--output-directory) <目录> | --stdout]
+		   [--no-thread | --thread[=<样式>]]
+		   [(--attach|--inline)[=<边界>] | --no-attach]
+		   [-s | --signoff]
+		   [--signature=<签名> | --no-signature]
+		   [--signature-file=<文件>]
+		   [-n | --numbered | -N | --no-numbered]
+		   [--start-number <n>] [--numbered-files]
+		   [--in-reply-to=<邮件标识>] [--suffix=.<后缀>]
+		   [--ignore-if-in-upstream] [--always]
+		   [--cover-from-description=<模式>]
+		   [--rfc[=<标记文本>]] [--subject-prefix=<主题前缀>]
+		   [(--reroll-count|-v) <n>]
+		   [--to=<邮件地址>] [--cc=<邮件地址>]
+		   [--[no-]cover-letter] [--quiet]
+		   [--commit-list-format=<格式规格>]
+		   [--[no-]encode-email-headers]
+		   [--no-notes | --notes[=<引用>]]
+		   [--interdiff=<上一版>]
+		   [--range-diff=<上一版> [--creation-factor=<百分比>]]
+		   [--filename-max-length=<n>]
+		   [--progress]
+		   [<常用差异选项>]
+		   [ <起始提交> | <修订范围> ]
+
+描述
+--
+
+为每个非合并提交生成一封包含该提交及其补丁的邮件，采用类似 UNIX 邮箱的格式。输出适合通过电子邮件提交，也可交给 `git am` 处理。
+
+命令产生的 "信息" 由三部分组成：
+
+* 简短的元数据头以 `From <提交>` 和固定时间戳 `Mon Sep 17 00:00:00 2001` 开头，以便 `file`(1) 等程序识别本命令生成的文件。后续字段记录作者身份、作者日期和更改标题。标题取自提交说明的第一段。
+
+* 提交日志信息的第二段和后续段落。
+
+* “补丁”是该提交与其父提交之间的 `diff -p --stat` 输出（参见 linkgit:git-diff[1]）。
+
+日志信息和补丁之间用三条虚线隔开。
+
+有两种方法可以指定要对哪些提交进行操作。
+
+1. 如果只指定一个提交 _<起始提交>_，就输出从当前分支顶端可达、但从 _<起始提交>_ 不可达的所有提交。
+
+2. 一般的 _<修订范围>_ 表达式表示指定范围内的提交，参见 linkgit:gitrevisions[7] 中 'SPECIFYING REVISIONS' 一节。
+
+如果只指定一个 _<提交>_，第一条规则优先。要使用第二条规则，输出从历史起点一直到 _<提交>_ 的所有提交，请指定 `--root`，如 `git format-patch --root <提交>`。如果只想输出 _<提交>_ 本身，可以使用 `git format-patch -1 <提交>`。
+
+默认情况下，每个输出文件从 1 开始依次编号，并使用提交信息的第一行（为保证路径名的安全而进行了调整）作为文件名。使用 `--numbered-files` 选项，输出文件名将只有数字，而没有附加提交信息的第一行。 除非指定 `--stdout` 选项，否则输出文件的名称将被打印到标准输出。
+
+指定 `-o` 时，输出文件创建在 _<目录>_ 中，否则创建在当前工作目录中。默认路径可以通过 `format.outputDirectory` 配置。`-o` 优先于 `format.outputDirectory`。如果 `format.outputDirectory` 指向别处，但希望将补丁保存在当前工作目录，可使用 `-o .`。路径中缺少的各级目录都会被创建。
+
+默认情况下，单个补丁的主题是 "[PATCH]"，后面是提交信息到第一个空行的串联（见 linkgit:git-commit[1] 的讨论部分）。
+
+当输出多个补丁时，主题前缀将改为 "[PATCH n/m] "。 要强制为单个补丁添加 1/1，使用 `-n`。 要从主题中省略补丁编号，使用 `-N`。
+
+如果给出 `--thread`，`git-format-patch` 将生成 `In-Reply-To` 和 `References` 头，使第二封和随后的补丁邮件显示为对第一封邮件的回复；这也会生成一个 `Message-ID` 头供参考。
+
+选项
+--
+:git-format-patch: 1
+// Please don't remove this comment as asciidoc behaves badly when
+// the first non-empty line is ifdef/ifndef. The symptom is that
+// without this comment the <git-diff-core> attribute conditionally
+// defined below ends up being defined unconditionally.
+// Last checked with asciidoc 7.0.2.
+
+ifndef::git-format-patch[]
+ifndef::git-diff[]
+ifndef::git-log[]
+:git-diff-core: 1
+endif::git-log[]
+endif::git-diff[]
+endif::git-format-patch[]
+
+ifdef::git-format-patch[]
+`-p`::
+`--no-stat`::
+	生成普通补丁，不附带差异统计。
+endif::git-format-patch[]
+
+ifndef::git-format-patch[]
+`-p`::
+`-u`::
+`--patch`::
+	生成补丁（请参阅 <<generate_patch_text_with_p>> ）。
+ifdef::git-diff[]
+	这是默认设置。
+endif::git-diff[]
+
+`-s`::
+`--no-patch`::
+	抑制差异（diff）工具的所有输出。 对于默认显示补丁的 `git show` 等命令，可以压制其输出，或在别名中取消命令行中的 `--patch`、`--stat` 等选项的效果。
+
+endif::git-format-patch[]
+
+ifdef::git-log[]
+`-m`::
+	以默认格式显示合并提交的差异。这与 `--diff-merges=on` 类似，但除非同时给出 `-p`，否则 `-m` 不会产生任何输出。
+
+`-c`::
+	生成合并提交的合并差异输出。 `--diff-merges=combined -p` 的快捷方式。
+
+`--cc`::
+	生成合并提交的密集合并差异输出。 `--diff-merges=dense-combined -p` 的快捷方式。
+
+`--dd`::
+	为合并提交和常规提交生成与第一父提交的差异。 `--diff-merges=first-parent -p` 的快捷方式。
+
+`--remerge-diff`::
+	生成合并提交的 remerge-diff 输出。 `--diff-merges=remerge -p` 的快捷方式。
+
+`--no-diff-merges`::
+	`--diff-merges=off` 的同义词。
+
+`--diff-merges=<格式>`::
+	指定合并提交时使用的差异格式。默认为 {diff-merges-default}，但当使用 `--first-parent` 选项时，默认为 `first-parent`。
++
+支持以下格式：
++
+--
+`off`::
+`none`::
+	禁用合并提交时的差异输出。对覆盖隐含值很有用。
+
+`on`::
+`m`::
+	该选项使合并提交的差异输出以默认格式显示。`-m` 只有在 `-p` 的情况下才会产生输出。默认格式可以通过 `log.diffMerges` 配置参数改变，默认值为 `separate` 。
+
+`first-parent`::
+`1`::
+	显示与第一个父提交的完整差异。这与 `--patch` 为非合并提交生成的格式相同。
+
+`separate`::
+	显示每个父代的完整差异。 每个父代都会生成单独的日志条目和差异。
+
+`combined`::
+`c`::
+	同时显示各父提交与合并结果之间的差异，而非逐个显示父提交与结果之间的两两差异。此外，只列出相对于所有父提交都有改动的文件。
+
+`dense-combined`::
+`cc`::
+	进一步压缩 `--diff-merges=combined` 的输出，省略符合以下条件的区块：各父提交中只有两个不同版本，且合并结果原样采用了其中之一。
+
+`remerge`::
+`r`:: 对具有两个父提交的合并提交重新执行合并，生成一个临时树对象，其中的文件可能含有冲突标记等内容。随后显示临时树与实际合并提交之间的差异。
+--
++
+使用该选项时发出的输出是可以改变的，它与其他选项的互动也是可以改变的（除非有明确的记录）。
+
+
+`--combined-all-paths`::
+	这个标志会使合并后的差异文件（用于合并提交）列出所有父提交的名称。，因此它只在使用 `--diff-merges=[dense-]combined` 时有效。其可能在检测到文件名变化时有用（例如，当要求检测重命名或复制时）。
+endif::git-log[]
+
+`-U<n>`::
+`--unified=<n>`::
+	生成带有 _<n>_ 行上下文的差异。上下文行数默认为 `diff.context` 或 3（如果未设置配置变量）。（由于历史原因，不带 `<n>` 的 `-U` 被默认接受为 `-p` 的同义词）。
+ifndef::git-format-patch[]
+	暗含 `--patch` 选项。
+endif::git-format-patch[]
+
+`--output=<文件>`::
+	输出到一个特定的文件，而不是标准输出。
+
+`--output-indicator-new=<字符>`::
+`--output-indicator-old=<字符>`::
+`--output-indicator-context=<字符>`::
+	指定在生成的补丁中用来表示新、旧或上下文行的字符。通常它们分别是 `+`、`-` 和 ' '（空格）。
+
+ifndef::git-format-patch[]
+`--raw`::
+ifndef::git-log[]
+	生成原始格式的差异。
+ifdef::git-diff-core[]
+	这是默认设置。
+endif::git-diff-core[]
+endif::git-log[]
+ifdef::git-log[]
+	对于每一个提交，使用原始的差异格式
+	请参见 linkgit:git-diff[1] 中
+	“原始输出格式” 一节 。
+	这与显示日志中的本身的原始格式不同
+	你可以用 `--format=raw` 来实现。
+endif::git-log[]
+endif::git-format-patch[]
+
+ifndef::git-format-patch[]
+`--patch-with-raw`::
+	与 `-p --raw` 同义。
+endif::git-format-patch[]
+
+ifdef::git-log[]
+`-t`::
+	在差异输出中显示目录树对象。
+endif::git-log[]
+
+`--indent-heuristic`::
+	启用启发式的缩进区块的方法，使得补丁更易读。这是默认选项。
+
+`--no-indent-heuristic`::
+	禁用启发式缩进。
+
+`--minimal`::
+	花费额外的时间以确保生成尽可能小的差异。
+
+`--patience`::
+	使用 "patience diff" 算法生成差异。
+
+`--histogram`::
+	使用 "histogram diff" 算法生成差异。
+
+`--anchored=<文本>`::
+	使用 "anchored diff" 算法生成差异。
++
+这个选项可以被指定多次。
++
+如果某一个行同时存在于来源和目标中，各只出现一次，以这个文本开头，这个算法试图防止它在输出中以删除或添加的形式出现。它在内部使用了 "patience diff" 算法。
+
+`--diff-algorithm=(patience|minimal|histogram|myers)`::
+	选择差异算法。有如下可选项：
++
+--
+   `default`;;
+   `myers`;;
+	基本的贪婪差异算法。当前是默认设置。
+   `minimal`;;
+	花费额外的时间以确保生成尽可能小的差异。
+   `patience`;;
+	使用 "patience diff" 算法时产生的补丁。
+   `histogram`;;
+	该算法将耐心算法扩展为 “支持低发生率的常见元素”。
+--
++
+例如，如果你将 `diff.algorithm` 变量配置为非默认值，但希望使用默认值，那么你必须使用 `--diff-algorithm=default` 选项。
+[]
+
+`--stat[=<宽度>[,<名称宽度>[,<数量>]]]`[[stat]]::
+	生成差异统计（diffstat）。默认情况下，文件名部分将使用尽可能多的空间，其余空间用于图表部分。最大宽度默认为终端宽度，如果未连接终端，则为 80 列，可以用 `<最大宽度>` 覆盖。文件名部分的宽度可以通过在逗号后另加宽度 `<文件名宽度>` 或设置 `diff.statNameWidth=<文件名宽度>` 来限制。图形部分的宽度可以通过使用 `--stat-graph-width=<图形宽度>` 或设置 `diff.statGraphWidth=<图像宽度>` 来限制。使用 `--stat` 或 `--stat-graph-width` 选项会影响所有生成统计图的命令，而设置 `diff.statNameWidth` 或 `diff.statGraphWidth` 则不会影响 `git format-patch`。 通过给出第三个参数 `<行数>`，可以将输出限制在前 `<行数>` 行，如果行数更多，则在后面加上 `...`。
++
+这些参数也可以用 `--stat-width=<宽度>`，`--stat-name-width=<名称宽度>` 和 `--stat-count=<数量>` 单独设置。
+
+`--compact-summary`::
+	在差异状态中输出扩展头信息的压缩摘要，如文件的创建或删除（"new" 或 "good"。如果是符号链接，则为 `+l`）和模式变化（`+x` 或 `-x` 分别用于添加或删除可执行位）。这些信息被放在文件名部分和图形部分之间。暗含 `--stat` 选项。
+
+`--numstat`::
+	类似于 `--stat`，但是使用小数点和不含缩写的路径名显示添加和删除的行数，使其对程序更友好。对于二进制文件，输出两个 `-`，而不是 `0 0`。
+
+`--shortstat`::
+	只输出使用 `--stat` 选项输出的最后一行，包含修改的文件总数，添加和删除的行数。
+
+`-X [<参数>,...]`::
+`--dirstat[=<参数>,...]`::
+	输出每个子目录的相对变化量的分布。`--dirstat` 的行为可以通过传递一个以逗号分隔的参数列表来自定义。默认值由 `diff.dirstat` 配置变量控制 (参见 linkgit:git-config[1])。以下是可用的参数：
++
+--
+`changes`;;
+	通过计算从源文件中删除的行数或添加到目标文件中的行数来计算分布状态的数字。这忽略了文件内的代码移动行为。也就是说，在文件中重新排列的行不会像其他变化一样被计算在内。这是在没有给出参数时的默认行为。
+`lines`;;
+	通过做常规基于行的差异分析，计算分布状态的数字，并将删除/添加的行数相加。(对于二进制文件，用 64 字节的块来计算，因为二进制文件没有行的概念)。在使用 `--dirstat` 时这个选项的行为开销比 `changes` 更大，但会对文件中重新排列的行进行计数。其得到的输出结果与其他的 `--*stat` 选项一致。
+`files`;;
+	通过计算被改变的文件数量来计算分布状态的数字。在分布状态分析中，每一个被改变的文件都会被平等地计算。这是计算上开销最小的 `--dirstat` 行为，因为它无需查看文件内容。
+`cumulative`;;
+	子目录中的变化计算到父目录中。 注意，当使用 `cumulative` 选项时，报告的百分比之和可能超过 100%。默认的（非累积）行为可以用 `noncumulative` 参数指定。
+_<limit>_;;
+	一个整数参数，其指定一个截止百分比（默认为 3%）。贡献值小于这个百分比的目录不显示在输出中。
+--
++
+例如：下面的参数会统计更改的文件，同时忽略占更改文件总数 10% 以下的目录，并累积父目录中的子目录计数：`--dirstat=files,10,cumulative`。
+
+`--cumulative`::
+	与 `--dirstat=cumulative` 同义。
+
+`--dirstat-by-file[=<参数>,...]`::
+	与 `--dirstat=files,<参数>,...` 同义。
+
+`--summary`::
+	输出扩展头信息，如创建、重命名和模式变化等，的压缩摘要。
+
+ifndef::git-format-patch[]
+`--patch-with-stat`::
+	同义词 `-p --stat`。
+endif::git-format-patch[]
+
+ifndef::git-format-patch[]
+
+`-z`::
+ifdef::git-log[]
+	用 NUL 而不是用换行来分隔提交。
++
+此外，指定 `--raw` 或 `--numstat` 时，原样输出路径名，并用 _NUL_ 字符结束各输出字段。
+endif::git-log[]
+ifndef::git-log[]
+	另外，当给出 `--raw`、`--numstat`、 `--name-only` 或 `--name-status` 选项时，
+	原样输出路径名，并使用 NUL 作为输出字段终止符。
+endif::git-log[]
++
+如果没有这个选项，带 “不常见” 字符的路径名会被引用，正如配置变量 `core.quotePath` 所解释的那样（参见 linkgit:git-config[1]）。
+
+`--name-only`[[name_only]]::
+	只显示更改过的文件的名称。文件名通常以 UTF-8 编码。 更多信息见 linkgit:git-log[1] 手册页中关于编码的讨论。
+
+`--name-status`[[name_status]]::
+	仅显示已更改文件的名称和状态。有关状态字母的含义，请参阅 `--diff-filter` 选项的说明。 与 `--name-only` 一样，文件名通常使用 UTF-8 编码。
+
+`--submodule[=<格式>]`::
+	指定子模块中的差异如何显示。当指定 `--submodule=short` 选项时，会使用 'short' 格式。这种格式只显示范围的开头和结尾处的提交名称。当指定了 `--submodule` 或 `--submodule=log` 时，会使用 `log` 格式。这种格式会像 linkgit:git-submodule[1] `summary` 那样，列出该范围内的提交。当指定了 `--submodule=diff` 时，会使用 `diff` 格式。这个格式显示的是子模块内在提交范围之间的变化差异。默认为 `diff.submodule`，如果配置选项未设置， 则为 `short` 格式。
+
+`--color[=<何时>]`::
+	显示有颜色的差异。`--color`（即不含 '=<何时>'）与 `--color=always` 相同。'<何时>' 可以是 `always`、`never` 或 `auto`。
+ifdef::git-diff[]
+	它可以通过 `color.ui` 和 `color.diff` 来改变
+	配置设置。
+endif::git-diff[]
+
+`--no-color`::
+	关掉带彩色显示的差异。
+ifdef::git-diff[]
+	这可以用来覆盖配置设置。
+endif::git-diff[]
+	这和 `--color=never` 相同。
+
+`--color-moved[=<模式>]`::
+	移动的代码行的颜色不同。
+ifdef::git-diff[]
+	它可以通过 `diff.colorMoved` 配置设置来改变。
+endif::git-diff[]
+	如果没有给出该选项，<模式> 默认为 `no`
+	如果没有给定模式选项，则为 `zebra`。
+	该模式必须以下其中之一：
++
+--
+`no`::
+	被移动的行不突出显示。
+`default`::
+	是 `zebra` 的同义词。今后可能会改成更合理的模式。
+`plain`::
+	任何在某个位置被添加，且在另一个位置被删除的行，都会被用 `color.diff.newMoved` 着色。同样的，在差异中在某处删除且在其它地方添加的行会使用 `color.diff.oldMoved` 着色。这种模式可以读取任何被移动的行，但在代码审查中，它不能确定一个代码块是否未经排列而进行了移动。
+`blocks`::
+	使用贪心方法检测含至少 20 个字母数字字符的移动文本块。检测到的区块使用 'color.diff.{old,new}Moved' 的颜色。相邻的区块不能被区分开。
+`zebra`::
+	按 `blocks` 模式识别移动的文本块。相邻块交替使用 `color.diff.(old|new)Moved` 或 `color.diff.(old|new)MovedAlternative` 着色，颜色切换表示检测到一个新块。
+`dimmed-zebra`::
+	类似于 `zebra` 模式，但对使移动的代码中不关注的部分变暗。相邻两个区块的边界线被认为是重要，其余的部分是无关紧要的。`dimmed_zebra` 是一个被废弃的同义词。
+--
+
+`--no-color-moved`::
+	关闭移动检测。这可以用来覆盖配置设置。它与 `--color-moved=no` 相同。
+
+`--color-moved-ws=<模式>,...`::
+	这将配置在执行 `--color-moved` 选项的移动检测时如何忽略空白字符。
+ifdef::git-diff[]
+	可以通过 `diff.colorMovedWS` 来设置。
+endif::git-diff[]
+	这些模式可以通过以逗号分隔的列表给出：
++
+--
+`no`::
+	执行移动检测时不忽略空白字符。
+`ignore-space-at-eol`::
+	忽略行尾空白字符的变化。
+`ignore-space-change`::
+	忽略空白字符数量的变化。行尾的空白被忽略；其他位置上，由一个或多个空白字符组成的序列视为等价。
+`ignore-all-space`::
+	比较行时忽略空白字符。即使一行有空白字符而另一行没有空白字符，也会忽略差异。
+`allow-indentation-change`::
+	检测移动时先忽略所有空白字符，随后仅将各行空白变化量相同的已移动代码归为同一块。此模式与其他模式不兼容。
+--
+
+`--no-color-moved-ws`::
+	执行移动检测时，不忽略空白字符。这可以用来覆盖配置。它与 `--color-moved-ws=no` 相同。
+
+`--word-diff[=<模式>]`[[word_diff]]::
+	默认用空白字符分隔单词，参见下文的 `--word-diff-regex`。_<模式>_ 默认为 `plain`，且必须取下列值之一：
++
+--
+`color`::
+	只用颜色突出显示已更改的单词。暗含 `--color` 选项。
+`plain`::
+	显示更改的词为 `[-removed-]` 和 `{+added+}`。如果在输入中出现定界符，则不尝试转义，所以输出可能是多义的。
+`porcelain`::
+	使用一种特殊的、基于行的格式，供脚本使用。添加/删除/未更改的运行数据以通常的统一的差异格式输出，行的开头以 `+` / `-` / ` ` 字符开始，一直到行的结尾。输入中的新行用单行上的 `~` 表示。
+`none`::
+	再次禁用单词差异模式。
+--
++
+请注意，无论第一个模式的名称是什么，如果启用该选项，将在所有模式中使用颜色，以高亮显示更改的部分。
++
+`--word-diff` 选项以不带该选项时产生的逐行差异为基础，在每个差异块内计算逐词更改。它产生的差异可能比专用的逐词差异工具更大。如果 Git 将来采用不同的实现，输出可能会改变。请注意，这与同样可能改变输出的 `--diff-algorithm` 选项类似。
+
+`--word-diff-regex=<正则表达式>`::
+	使用 <正则表达式> 来确定单词的格式，而不是将一串非空白行视为单词。除非已启用，否则还暗含 `--word-diff` 选项。
++
+<正则表达式> 匹配的每一个非重叠的匹配都被视为一个单词。在这些匹配项之间的任何内容都被认为是空白，并且在查找差异时被忽略(!)。您可能需要在您的正则表达式中附加 `|[^[:space:]]`，以确保它匹配所有非空格字符。包含换行的匹配会在换行处被截断(!)。
++
+例如，`--word-diff-regex=.` 将把每个字符当作一个单词，并相应地逐个字符显示差异。
++
+正则表达式也可以通过差异程序或配置选项来设置，参见 linkgit:gitattributes[5] 或 linkgit:git-config[1]。显式指明会覆盖任何程序或配置。差异程序会覆盖配置。
+
+`--color-words[=<正则表达式>]`::
+	与 `--word-diff=color` 和（如果指明了正则表达式）`--word-diff-regex=<正则表达式>` 两个选项含义相同。
+endif::git-format-patch[]
+
+`--no-renames`::
+	关闭重命名检测，即使配置文件给出的默认是这样做。
+
+`--rename-empty`::
+`--no-rename-empty`::
+	是否使用空的数据对象作为重命名源。
+
+ifndef::git-format-patch[]
+`--check`::
+	如果改动引入冲突标记或空白错误，则发出警告。`core.whitespace` 控制哪些情形视为空白错误。默认包括行尾空白（含仅由空白组成的行），以及行首缩进中紧接在制表符之前的空格。如果发现问题，则以非零状态退出。与 `--exit-code` 不兼容。
+
+`--ws-error-highlight=<种类>`::
+	突出显示差异中 `context`（上下文）、`old`（旧）或 `new`（新）行中的空白字符错误。多个值用逗号隔开，`none` 选项会重置以前的值，`default` 重置列表为 `new`，`all` 是 `old,new,context` 的简写。当没有给定这个选项，并且配置变量 `diff.wsErrorHighlight` 没有设置时，只有 `new` 行中的空白字符错误会被高亮显示。空白字符错误会用 `color.diff.whitespace` 配置进行着色。
+
+endif::git-format-patch[]
+
+`--full-index`::
+	在生成补丁格式输出时，在 `index`（索引）行上显示完整的图像前和图像后数据对象名称，而不仅是前几个字符。
+
+`--binary`::
+	在 `--full-index` 的输出之外，还输出可用 `git-apply` 应用的二进制差异。
+ifndef::git-format-patch[]
+	暗含 `--patch` 选项。
+endif::git-format-patch[]
+
+`--abbrev[=<n>]`::
+	在 diff-raw 格式输出和 diff-tree 头文件行中，不显示完整的 40 字节十六进制对象名称，而是显示唯一指向对象的最短前缀，长度至少为 '<n>' 位十六进制数字。 在 diff-patch 输出格式中，`--full-index` 优先，也就是说，如果指定了 `--full-index`，则无论 `--abbrev` 如何，都会显示完整的 blob 名称。 可以使用 `--abbrev=<n>` 指定非默认位数。
+
+-B[<n>][/<m>]::
+`--break-rewrites[=[<n>][/<m>]]`::
+	将完整的重写更改切分成删除和创建对（pair）。这有两个目的：
++
+对于完全重写的文件，将改动显示为一次性删除全部旧内容，再一次性插入全部新内容；否则会把删除和插入交错显示，并用少数恰好相同的行作为上下文。_<m>_ 控制 `-B` 在这方面的阈值，默认为 60%。`-B/70%` 表示结果中保留的原始内容必须少于 30%，Git 才将其视为完全重写，否则仍会生成带上下文的常规补丁。
++
+与 `-M` 同用时，完全重写的文件也可视为重命名的源文件（通常 `-M` 只考虑已消失的文件）。_<n>_ 控制 `-B` 在这方面的阈值，默认为 50%。`-B20%` 表示，当增加和删除的改动量达到原文件大小的 20% 或以上时，该文件就有资格作为其他文件重命名的候选来源。
+
+-M[<n>]::
+`--find-renames[=<n>]`::
+ifndef::git-log[]
+	重命名检测。
+endif::git-log[]
+ifdef::git-log[]
+	如果制成差异，检测并报告每个提交中的重命名。
+	对于每个在遍历历史时重命名的文件，参见
+	`--follow`。
+endif::git-log[]
+	如果指定了 _<n>_，则其为相似度指数阈值（即相比于
+	文件大小的增/删量）。
+	例如，`-M90%` 表示如果文件90%以上的内容没有更改，
+	则 Git 应将删除/添加对视为重命名。
+	如果没有 `%` 符号，则该数字应作为小数读取，
+	并在其前面加上小数点。即 `-M5` 变为
+	0.5，因此与 `-M50%` 相同。同样，`-M05` 与
+	`-M5%` 相同。要将检测限制为精确的重命名，请使用
+	`-M100%`。默认相似度指数为50%。
+
+-C[<n>]::
+`--find-copies[=<n>]`::
+	检测复制与重命名。参见 `--find-copies-harder`。如果指定了 `n`，则其与 `-M<n>` 含义相同。
+
+`--find-copies-harder`::
+	出于性能考虑，默认情况下，`-C` 选项只在复制的原始文件在相同的变更集中被修改时才会查找复制。这个标志使命令检查未修改的文件作为复制源的候选文件。 对于大型项目来说，这是一个非常耗时的操作，所以要谨慎使用。 给出一个以上的 `-C` 选项有同样的效果。
+
+`-D`::
+`--irreversible-delete`::
+	删除时省略原内容，即只打印头信息，而不打原内容和 `/dev/null` 之间的差异。所产生的补丁并不是要用于 `patch` 或 `git apply`；这只是为了让人们只专注于审查修改后的文本。此外，输出结果显然缺乏足够的信息来反转，或手动应用这样一个补丁，因此这个选项的名称如此。
++
+当与 `-B` 一起使用时，也省略删除/创建对中删除部分的原内容。
+
+-l<数量>::
+	`-M` 和 `-C` 选项涉及一些初步步骤，可以廉价地检测重命名/副本的子集，然后是详尽的后备部分，将所有剩余的未配对目的地与所有相关源进行比较。 （对于重命名，只有剩余的未配对源是相关的；对于副本，所有原始源都是相关的。）对于 N 个源和目的地，这个详尽的检查是 O(N^2)。如果涉及的源/目标文件数量超过指定数量，则此选项可防止重命名/复制检测的详尽部分运行。默认为 `diff.renameLimit`。请注意，值 0 被视为无限制。
+
+ifndef::git-format-patch[]
+`--diff-filter=[(A|C|D|M|R|T|U|X|B)...[*]]`::
+	只选择添加（`A`）、复制（`C`）、删除（`D`）、修改（`M`）、重命名（`R`）、类型（即常规文件、符号链接、子模块......）改变（`T`）、未合并（`U`）、未知（`X`）或配对被破坏（`B`）的文件。可以使用过滤字符的任何组合（包括空）。当组合中加入 `*`（全部或空）时，如果在比较中有任何文件与其他条件匹配，则选择所有路径；如果没有符合其他条件的文件，则不会选择任何内容。
++
+另外，这些大写字母也可以通过使用小写排除。例如：`--diff-filter=ad` 排除添加和删除的路径。
++
+请注意，并非所有差异都能显示所有类型。例如，如果禁用了复制和重命名条目类型的检测，这些条目就不会出现。
+
+-S<string>::
+	寻找改变文件中指定字符串出现次数的差异（即增加/删除）。供脚本编写者使用。
++
+当您正在寻找确切的代码块（如结构体），并且想知道该块自首次出现以来的历史记录时，这将非常有用：通过 `-S` 选项迭代，将原文件中的感兴趣的块显示出，并继续进行，直到获得该块的第一个版本。
++
+二进制文件也会被搜索到。
+
+-G<正则表达式>::
+	查找其补丁文本包含与 <正则表达式> 匹配的添加/删除行的差异。
++
+要了解 `-S<正则表达式>` 配合 `--pickaxe-regex` 与 `-G<正则表达式>` 有何区别，可考虑某次提交对同一文件所做的以下修改：
++
+----
++    return frotz(nitfol, two->ptr, 1, 0);
+...
+-    hit = frotz(nitfol, mf2.ptr, 1, 0);
+----
++
+`git log -G "frotz\(nitfol"` 会显示这次提交，但 `git log -S "frotz\(nitfol" --pickaxe-regex` 不会显示（因为该字符串的出现次数没有改变）。
++
+除非提供 `--text`，否则没有 textconv 过滤器的二进制文件补丁将被忽略。
++
+更多信息请参见 linkgit:gitdiffcore[7] 中的 'pickaxe' 条目。
+
+`--find-object=<对象ID>`::
+	查找指定对象出现次数的差异。与 `-S` 类似，只是参数不同：它不搜索特定的字符串，而是搜索特定的对象 id。
++
+该对象可以是一个 blob 或一个子模块提交。它意味着 `git-log` 中的 `-t` 选项也能找到工作区。
+
+`--pickaxe-all`::
+	当使用 `-S` 或 `-G` 选项找到一个更改时，显示该更改集中的所有更改，而不仅仅是显示包含 <string> 更改的文件。
+
+`--pickaxe-regex`::
+	将 `-S` 选项的 <string> 参数当作扩展的 POSIX 正则表达式来匹配。
+
+endif::git-format-patch[]
+
+-O<顺序控制文件>::
+	控制文件在输出中出现的顺序。这将覆盖 `diff.orderFile` 配置变量（参见 linkgit:git-config[1]）。要取消 `diff.orderFile`，请使用 `-O/dev/null`。
++
+输出顺序由 <顺序控制文件> 中的 glob 模式的顺序决定。所有路径名与第一个模式匹配的文件首先输出，路径名与第二个模式匹配（但不与第一个模式匹配）的文件其次输出，以此类推。所有路径名与任何模式匹配的文件会最后输出，就像在文件末尾有一个隐含的全部匹配模式。如果多个路径名具有相同的等级（它们匹配相同的模式，但没有匹配先前的模式），它们相对于彼此的输出顺序是正常的。
++
+<顺序控制文件> 格式如下：
++
+--
+ - 空白行会被忽略，因此可以用它们作为分隔符，以保证可读性。
+
+ - 以井号（"`#`"）开头的行会被忽略，所以它们可以用来做注释。如果模式以井号开头，则需要在模式的开头加上反斜杠（"`\`"）。
+
+ - 每一行都包含一个模式。
+--
++
+模式的语法和语义与 `fnmatch`(3) 中使用的相同，不包括 `FNM_PATHNAME` 标志，但在删除路径名中结尾任意几个成分后匹配的情况下例外。例如，模式 "`foo*bar`" 匹配 "`fooasdfbar`" 和 "`foo/bar/baz/asdf`"，但不匹配 "`foobarx`"。
+
+`--skip-to=<文件>`::
+`--rotate-to=<文件>`::
+	从输出中丢弃命名 <文件> 之前的文件（即 'skip to'），或将它们移到输出的末尾（即 'rotate to'）。 这些选项主要是为使用 `git difftool` 命令而发明的，在其他情况下可能用处不大。
+
+ifndef::git-format-patch[]
+`-R`::
+	交换两个输入；即显示从索引或磁盘文件到目录树内容的差异。
+endif::git-format-patch[]
+
+`--relative[=<路径>]`::
+`--no-relative`::
+	当从项目的子目录中运行时，可以排除目录外的变化，并通过这个选项显示相对于它的路径名。当你不在子目录中时（例如在纯仓库中），你可以通过 <路径> 参数来指明要使输出相对于哪个子目录。`--no-relative` 可以用来取消 `diff.relative` 配置选项和之前的 `--relative` 选项。
+
+`-a`::
+`--text`::
+	将一切输入文件视为文本。
+
+`--ignore-cr-at-eol`::
+	在进行比较时，忽略行末的回车。
+
+`--ignore-space-at-eol`::
+	忽略行尾空白字符的变化。
+
+`-b`::
+`--ignore-space-change`::
+	忽略空白字符数量的变化。行尾的空白被忽略；其他位置上，由一个或多个空白字符组成的序列视为等价。
+
+`-w`::
+`--ignore-all-space`[[ignore_all_space]]::
+	比较行时忽略空白字符。即使一行有空白字符而另一行没有空白字符，也会忽略差异。
+
+`--ignore-blank-lines`::
+	忽略空白行的变化。
+
+
+-I<正则表达式>::
+`--ignore-matching-lines=<正则表达式>`::
+	忽略所有行均匹配 <正则表达式> 的更改。 此选项可指定多次。
+
+`--inter-hunk-context=<行数>`::
+	显示块差异之间的上下文，最多显示指定的 _<number>_ 行，从而合并彼此接近的块。 默认认为 `diff.interHunkContext`，如果配置选项未设置，则默认为0。
+
+`-W`::
+`--function-context`::
+	在每个修改中的上下文行显示整个函数。函数名称的确定方式与 `git diff` 计算补丁头的方式相同（参见 linkgit:gitattributes[5] 中的 '自定义区块头' ）。
+
+ifndef::git-format-patch[]
+ifndef::git-log[]
+`--exit-code`::
+	让程序以类似 `diff`(1) 的代码退出。也就是说，如果有差异则返回1，否则返回0。
+
+`--quiet`::
+	禁用程序的所有输出。暗含 `--exit-code` 选项。禁用那些退出代码不被信任的外部差异辅助程序的执行，即它们的相应配置选项 `diff.trustExitCode` 或 `diff.<驱动程序>.trustExitCode` 或环境变量 `GIT_EXTERNAL_DIFF_TRUST_EXIT_CODE` 设置为 false。
+endif::git-log[]
+endif::git-format-patch[]
+
+`--ext-diff`::
+	允许执行外部差异器。如果你用 linkgit:gitattributes[5] 设置了一个外部差异驱动程序，你需要在 linkgit:git-log[1] 和相关命令中使用这个选项。
+
+`--no-ext-diff`::
+	禁止使用外部差异器。
+
+`--textconv`::
+`--no-textconv`::
+	允许（或不允许）在比较二进制文件时运行外部文本转换过滤器。详情请参见 linkgit:gitattributes[5] 。由于文本转换过滤器通常是单向转换，因此产生的差异适合人类用户使用，但不能应用（apply）。因此默认情况下，只有 linkgit:git-diff[1] 和 linkgit:git-log[1] 启用文本转换过滤器，而 linkgit:git-format-patch[1] 或底层 diff 命令则不启用。
+
+
+`--ignore-submodules[=(none|untracked|dirty|all)]`::
+	在生成差异时忽略子模块的改动。默认值为 `all`。使用 `none` 时，只要子模块中有未跟踪的文件、已修改的文件，或其 `HEAD` 与上级项目记录的提交不同，就会将子模块视为已修改。此值可以覆盖 linkgit:git-config[1] 或 linkgit:gitmodules[5] 中的 `ignore` 设置。使用 `untracked` 时，仅含未跟踪内容的子模块视为干净，但仍会检查其中已跟踪内容的修改。使用 `dirty` 会忽略子模块工作区的一切修改，只显示上级项目记录的子模块提交的变化（这也是 1.7.0 之前的行为）。使用 `all` 会隐藏子模块的所有改动。
+
+`--src-prefix=<前缀>`::
+	显示给定的源前缀而不是 "a/"。
+
+`--dst-prefix=<前缀>`::
+	显示给定的目标前缀，而不是“b/”。
+
+`--no-prefix`::
+	不显示任何源或目的前缀。
+
+`--default-prefix`::
+ifdef::git-format-patch[]
+	使用默认的源和目标前缀（"a/" 和 "b/"）。
+	这将覆盖配置变量，如 `format.noprefix`、
+	`diff.srcPrefix`、`diff.dstPrefix` 和 `diff.mnemonicPrefix`
+	（参见 linkgit:git-config[1]）。
+endif::git-format-patch[]
+ifndef::git-format-patch[]
+	使用默认的源和目标前缀（"a/" 和 "b/"）。
+	这将覆盖配置变量，如 `diff.noprefix`、
+	`diff.srcPrefix`、`diff.dstPrefix` 和 `diff.mnemonicPrefix`
+	（参见 linkgit:git-config[1]）。
+endif::git-format-patch[]
+
+`--line-prefix=<前缀>`::
+	在每一行输出前加上一个额外的前缀。
+
+`--ita-invisible-in-index`::
+	默认情况下，通过 `git add -N` 添加的条目在 `git diff` 中显示为现有的空文件，在 `git diff --cached` 中显示为新文件。这个选项使得条目在 `git diff` 中显示为一个新文件，而在 `git diff --cached` 中显示为不存在的文件。这个选项可以用 `--ita-visible-in-index` 来还原。这两个选项都是试验性的，将来可能会被删除。
+
+`--max-depth=<深度>`::
+	对于命令行上给出的每个路径规范，最多向下遍历 _<深度>_ 层目录。`-1` 表示不限制深度。路径规范中不能同时使用通配符。对于包含 `foo/bar/baz` 的树，以下列出了各组选项产生的匹配结果：
++
+--
+ - `--max-depth=0 -- foo`: `foo`
+
+ - `--max-depth=1 -- foo`: `foo/bar`
+
+ - `--max-depth=1 -- foo/bar`: `foo/bar/baz`
+
+ - `--max-depth=1 -- foo foo/bar`: `foo/bar/baz`
+
+ - `--max-depth=2 -- foo`: `foo/bar/baz`
+--
++
+如果未给出 pathspec，则 depth 的计算方式相当于指定了所有顶层条目。请注意，这与从根目录测量不同：`--max-depth=0` 仍会返回 `foo`。这样就可以在只请求部分顶层条目的同时限制 depth。
++
+注意，此选项仅支持 tree 对象之间的 diff，不支持针对索引或工作区的 diff。
+
+关于这些常用选项的更多解释，请参见 linkgit:gitdiffcore[7]。
+[]
+
+`-<n>`::
+	为最顶端的 _<n>_ 个提交生成补丁。
+
+`-o <目录>`::
+`--output-directory=<目录>`::
+	将输出文件保存在 _<目录>_ 中，取代默认的当前工作目录。
+
+`-n`::
+`--numbered`::
+	以 '[PATCH n/m]' 的格式输出名称，即使只有一个补丁。
+
+`-N`::
+`--no-numbered`::
+	以 '[PATCH]' 格式输出名称。
+
+`--start-number <n>`::
+	从 _<n>_ 开始为补丁编号，默认从 1 开始。
+
+`--numbered-files`::
+	输出文件名将是一个简单的数字序列，没有附加默认的第一行提交。
+
+`-k`::
+`--keep-subject`::
+	不要从提交日志信息的第一行剥离/添加 '[PATCH]'。
+
+`-s`::
+`--signoff`::
+	在提交信息中加入 `Signed-off-by` 的尾注，使用自己的提交者身份。 更多信息见 linkgit:git-commit[1] 中的 signoff 选项。
+
+`--stdout`::
+	以 mbox 格式将所有的提交打印到标准输出，而不是为每个提交创建一个文件。
+
+`--attach[=<边界>]`::
+	创建多部分/混合附件，第一部分是提交信息，第二部分是补丁本身，`Content-Disposition: attachment`。
+
+`--no-attach`::
+	禁用附件的创建，覆盖配置设置。
+
+`--inline[=<边界>]`::
+	创建 multipart/mixed 附件，第一部分是提交信息，第二部分是补丁本身，使用 `Content-Disposition: inline`。
+
+`--thread[=<样式>]`::
+`--no-thread`::
+	控制是否添加 `In-Reply-To` 和 `References` 邮件头，让第二封及后续邮件显示为对第一封邮件的回复。此选项也控制是否生成供其他邮件引用的 `Message-ID` 邮件头。
++
+可选参数 _<样式>_ 可以是 `shallow` 或 `deep`。在 `shallow` 模式下，每封邮件都回复系列的起始邮件。选取起始邮件时依次优先使用封面信、`--in-reply-to` 指定的邮件、第一封补丁邮件。在 `deep` 模式下，每封邮件都回复它的上一封邮件。
++
+默认是 `--no-thread`，除非设置了 `format.thread` 配置。 没有参数的 `--thread` 等同于 `--thread=shallow`。
++
+`git send-email` 默认会自行建立邮件间的回复关系。如果希望由 `git format-patch` 处理这种关系，请关闭 `git send-email` 的相应功能。
+
+`--in-reply-to=<邮件标识>`::
+	让第一封邮件（指定 `--no-thread` 时为所有邮件）显示为对 _<邮件标识>_ 的回复，以便在已有的邮件讨论中提交新的补丁系列。
+
+`--ignore-if-in-upstream`::
+	如果补丁与 _<结束提交>_.._<起始提交>_ 范围内的某个提交匹配，就将它略过。Git 会检查从 _<起始提交>_ 可达但从 _<结束提交>_ 不可达的所有补丁，并将它们与正在生成的补丁进行比较，跳过匹配项。
+
+`--always`::
+	包括那些没有引入任何变化的提交的补丁，这些补丁默认是省略的。
+
+`--cover-from-description=<模式>`::
+	指定自动使用分支描述填写封面信的哪些部分。
++
+_<模式>_ 可以取以下值：
+
+`message`;;
+`default`;; 用占位文本填写封面信的主题，用分支描述填写正文。未通过配置或命令行指定模式时，这是默认行为。
+`subject`;; 用分支描述的第一段填写封面信的主题，用其余部分填写正文。
+`auto`;; 如果分支描述的第一段超过 100 字节，则使用 `message` 模式，否则使用 `subject`。
+`none`;; 封面信的主题和正文都使用占位文本。
+
+`--description-file=<文件>`::
+	使用 _<文件>_ 的内容代替分支描述来生成封面信。
+
+`--subject-prefix=<主题前缀>`::
+	在主题行中用 “[<主题前缀>]” 取代标准的 “[PATCH]” 前缀。可以用它为补丁系列命名，也可以配合 `--numbered` 选项使用。
++
+配置变量 `format.subjectPrefix` 也可用于配置主题前缀，以适用于指定仓库的所有补丁。这在接收多个仓库补丁的邮件列表中通常很有用，可用于消除补丁的歧义（例如值为 "PATCH my-project"）。
+
+`--filename-max-length=<n>`::
+	将生成的文件名截短至大约 _<n>_ 字节，而非常规的 64 字节。若设置的值太小，Git 会自动调高到合理长度，不显示提示。默认使用配置变量 `format.filenameMaxLength` 的值，未设置时为 64。
+
+`--rfc[=<标记文本>]`::
+	在主题前缀前面加上字符串 _<rfc>_（默认为 "RFC"）。由于主题前缀默认为 "PATCH"，默认情况下您将得到 "RFC PATCH"。
++
+RFC 意味着“请求评论”（Request For Comments）；在发送一个用于讨论而非应用的实验性补丁时使用这个。使用 "--rfc=WIP" 也可能是一个有用的方式来表明一个补丁尚未完成（"WIP" 代表 "Work In Progress"）。
++
+如果接收社区的惯例是将特定的额外字符串放在主题前缀 _之后_，可以在字符串 _<rfc>_ 前加上一个破折号（"`-`"）来表示 _<rfc>_ 字符串的其余部分应该附加到主题前缀之后，例如，`--rfc='-(WIP)'` 的结果将是 "PATCH (WIP)"。
+
+`-v <n>`::
+`--reroll-count=<n>`::
+	将补丁系列标记为该主题的第 _<n>_ 版。输出文件名以 `v<n>` 开头，邮件主题前缀（默认是 "PATCH"，可用 `--subject-prefix` 配置）末尾加上 `v<n>`。例如，`--reroll-count=4` 可能生成 `v4-0001-add-makefile.patch`，其中包含 "Subject: [PATCH v4 1/20] Add makefile"。_<n>_ 不必是整数，例如 `--reroll-count=4.4` 和 `--reroll-count=4rev2` 都有效。不过，使用这类版本号时，与上一版的 range-diff 或 interdiff 将无法准确说明本次比较的是哪个旧版本。
+
+`--to=<邮件地址>`::
+	在邮件标题中增加一个 `To:` 头。这是在任何配置的头信息之外的，可以多次使用。 否定的形式 `--no-to` 会丢弃到目前为止添加的所有 `To:` 头信息（来自配置或命令行）。
+
+`--cc=<邮件地址>`::
+	在邮件标题中添加 `Cc:` 标头。这是在任何配置的头信息之外的，可以多次使用。 否定的形式 `--no-cc` 会丢弃到目前为止添加的所有 `Cc:` 头信息（来自配置或命令行）。
+
+`--from`::
+`--from=<身份>`::
+	在每封邮件的 `From:` 邮件头中使用 _<身份>_。对于包含提交的邮件，如果提交的作者身份与给出的 _<身份>_ 在文字上不完全一致，邮件正文中会另加一行 `From:`，保留原作者身份。如果未提供 _<身份>_ 或没有使用此选项，则使用当前提交者的身份。
++
+注意，这个选项只有在你实际发送邮件时才有用，并且想把你自己确定为发件人，但保留原作者（`git am` 会正确接收正文头）。还要注意的是，`git send-email` 已经为你处理了这种转换，如果你将结果反馈给 `git send-email`，就不应该使用这个选项。
+
+`--force-in-body-from`::
+`--no-force-in-body-from`::
+	对于通过 `--from` 选项指定的电子邮件发件人，默认情况下，如果发件人与作者不同，会在提交日志信息的顶部添加一个内文 "From:"，以确定提交的真正作者。 有了这个选项，即使发件人和作者的名字和地址相同，也会在正文中加入 "From："，这在邮件列表软件混淆发件人身份时可能会有帮助。 默认为 `format.forceInBodyFrom` 配置变量的值。
+
+`--add-header=<邮件头>`::
+	在邮件头中添加一个任意的头。 这是在任何配置的头文件之外的，并且可以多次使用。 例如，`--add-header="Organization: git-foo"`。 否定的形式 `--no-add-header` 会丢弃 *所有*（`To:`, `Cc:`, 和自定义）从配置或命令行添加的头信息。
+
+`--cover-letter`::
+`--no-cover-letter`::
+	除补丁外，还会生成一个封面信文件，包含分支描述、提交列表和汇总差异统计。可以在发送前编辑文件中的描述。
+
+`--commit-list-format=<格式规格>`::
+	指定补丁系列中提交列表的格式。format-spec 可以是 `shortlog`、`modern`，或以 `log:` 开头的格式字符串，例如 `log: %s (%an)`。`modern` 等同于 `log:%w(72)[%(count)/%(total)] %s`。若格式字符串中含有 `%`（视为 `%<占位符>` 的一部分），即可省略 `log:` 前缀。默认使用配置变量 `format.commitListFormat` 的值，未设置时使用 `shortlog`。在命令行指定此选项意味着启用 `--cover-letter`，除非同时给出 `--no-cover-letter`。
+
+`--encode-email-headers`::
+`--no-encode-email-headers`::
+	用 "Q-encoding"（在RFC 2047中描述）对有非 ASCII 字符的邮件头进行编码，而不是逐字输出邮件头。默认为 `format.encodeEmailHeaders` 配置变量的值。
+
+`--interdiff=<上一版>`::
+	在封面信中插入 interdiff，展示上一版补丁系列与正在生成的系列有何不同，以方便审阅。如果系列只有一个补丁，差异会写进该补丁的附注。_<上一版>_ 是指定上一版系列顶端的单个修订，两个系列必须有共同的基点。例如，`git format-patch --cover-letter --interdiff=feature/v1 -3 feature/v2`。
+
+`--range-diff=<上一版>`::
+	在封面信中插入 range-diff（见 linkgit:git-range-diff[1]），展示上一版补丁系列与正在生成的系列有何不同，以方便审阅。如果系列只有一个补丁，差异会写进该补丁的附注。如果两版有共同的基点，_<上一版>_ 可以是指向上一版顶端的单个修订，例如 `git format-patch --cover-letter --range-diff=feature/v1 -3 feature/v2`。如果两版系列彼此不相交，则可以指定一个修订范围，例如 `git format-patch --cover-letter --range-diff=feature/v1~3..feature/v1 -3 feature/v2`。
++
+请注意，传递给命令的差异选项会影响 `format-patch` 的主要产品如何生成，它们不会传递给用于生成封面材料的基础 `range-diff` 机器（这在将来可能会改变）。
+
+`--creation-factor=<百分比>`::
+	与 `--range-diff` 一起使用，通过调整创建/删除成本的模糊系数，来调整匹配上一个和当前系列补丁之间提交的启发式方法。详情见 linkgit:git-range-diff[1]）。
++
+默认值为 999（linkgit:git-range-diff[1] 使用 60），因为使用场景是显示与同一主题的旧版本的比较，并且该工具应在两套补丁之间找到更多的对应关系。
+
+`--range-diff-notes=<引用>`::
+`--no-range-diff-notes`::
+	与 `--range-diff` 一起使用，调整在范围差异中显示哪些提交注解。
++
+范围差异默认显示与补丁相同的提交注解，参见 `--notes`。可以用 `--range-diff-notes=<引用>` 让范围差异改用 _<引用>_。可多次指定，以显示多个引用中的注解。使用 `--no-range-diff-notes` 可关闭范围差异中的注解。
+
+`--notes[=<引用>]`::
+`--no-notes`::
+	在三折线之后添加该提交的注释（见 linkgit:git-notes[1]）。
++
+预期的用例是为提交编写不属于提交日志信息本身的支持性解释，并将其包含在补丁提交中。虽然我们可以在 `format-patch` 运行后但在发送前简单地写下这些解释，但将其保留为 Git 笔记，可以在补丁系列的不同版本之间进行维护（但要使用这种工作流程，请参考 linkgit:git-notes[1] 中关于 `notes.rewrite` 配置选项的讨论）。
++
+默认为 `--no-notes`，除非设置了 `format.notes` 配置。
+
+`--signature=<签名>`::
+`--no-signature`::
+	为输出的每封邮件添加签名。依照 RFC 3676，正文与签名用单独一行的 "-- "（两个连字符后跟一个空格）隔开。省略签名选项时，默认签名是 Git 版本号。
+
+`--signature-file=<文件>`::
+	用法与 `--signature` 相同，但签名内容取自文件。
+
+`--suffix=.<后缀>`::
+	不使用 `.patch` 作为生成文件名的后缀，而使用指定的后缀。 一个常见的选择是 `--suffix=.txt`。 将此留空将删除 `.patch` 后缀。
++
+请注意，前导字符不一定是点；例如，你可以使用 `--suffix=-patch` 来获得 `0001-description-of-my-change-patch`。
+
+`-q`::
+`--quiet`::
+	不要将生成的文件名打印到标准输出。
+
+`--no-binary`::
+	不输出二进制文件中的变化内容，而是显示这些文件变化的通知。 使用该选项生成的补丁不能被正确应用，但它们对代码审查仍然有用。
+
+`--zero-commit`::
+  在每个补丁的 From 头中输出一个全零的哈希值，而不是提交的哈希值。
+
+`--no-base`::
+`--base[=<提交>]`::
+	记录基准树信息，指明补丁系列适用于哪个状态。详见下文的<<BASE_TREE_INFORMATION,基准树信息>>一节。若 _<提交>_ 为 `auto`，则自动选取基准提交。`--no-base` 可以覆盖 `format.useAutoBase` 配置。
+
+`--root`::
+	将修订参数视为 _<修订范围>_，即使参数只有一个通常会被视作 _<起始提交>_ 的提交也是如此。无论是否使用此标志，指定范围内的根提交总是输出为新建文件的补丁。
+
+`--progress`::
+	在生成补丁时在标准错误流上显示进度报告。
+
+配置
+--
+你可以指定额外的邮件标题行添加到每封邮件中，主题前缀和文件后缀的默认值，在输出多个补丁时对补丁进行编号，添加 "To: " 或 "Cc: " 标题，配置附件，更改补丁输出目录，以及用配置变量签署补丁。
+
+----
+[format]
+	headers = "Organization: git-foo\n"
+	subjectPrefix = CHANGE
+	suffix = .txt
+	numbered = auto
+	to = <email>
+	cc = <email>
+	attach [ = mime-boundary-string ]
+	signOff = true
+	outputDirectory = <directory>
+	coverLetter = auto
+	commitListFormat = shortlog
+	coverFromDescription = auto
+----
+
+讨论
+--
+
+`git format-patch` 生成的补丁采用 UNIX 邮箱格式，带有一个固定的“魔数”时间戳，用来标识文件是 format-patch 的输出，以区别于真正的邮箱文件。例如：
+
+----
+From 8f72bad1baf19a53459661343e21d6491c3908d3 Mon Sep 17 00:00:00 2001
+From: Tony Luck <tony.luck@intel.com>
+Date: Tue, 13 Jul 2010 11:42:54 -0700
+Subject: [PATCH] =?UTF-8?q?[IA64]=20Put=20ia64=20config=20files=20on=20the=20?=
+ =?UTF-8?q?Uwe=20Kleine-K=C3=B6nig=20diet?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+arch/arm config files were slimmed down using a python script
+(见提交 c2330e286f68f1c408b4aa6515ba49d57f05beae 评论)
+
+为 ia64 做同样的事情，这样我们就可以有光滑和修长的外观了。
+...
+----
+
+通常情况下，它会被放在 MUA 的 drafts 文件夹中，被编辑以添加及时的评论，这些评论不应该被放在 changelog 中的三个破折号之后，然后以消息的形式发送，在我们的例子中，其正文以 "arch/arm config files were..." 开始。 在接收端，读者可以将有趣的补丁保存在 UNIX 邮箱中，并通过 linkgit:git-am[1] 应用它们。
+
+在已有讨论中回复补丁时，可以调整 `git format-patch` 的输出，利用 `git am --scissors` 的剪切功能。先写对讨论的回复，再单独写一行“`-- >8 --`”作为剪切线，接着附上已去掉多余邮件头的补丁：
+
+----
+...
+> 所以，我们应该做这样那样的事情。
+
+对我来说是有意义的。 这个补丁怎么样？
+
+-- >8 --
+Subject: [IA64] 将 ia64 配置文件放在 Uwe Kleine-König diet 上
+
+使用 python 脚本对 arch/arm 配置文件进行了精简
+...
+----
+
+当用这种方式发送补丁时，大多数情况下是发送你自己的补丁，所以除了 "`From $SHA1 $magic_timestamp`" 标记外，你应该从补丁文件中省略 `From:` 和 `Date:` 行。 补丁的标题很可能与补丁所回应的讨论主题不同，所以很可能要保留 Subject: 这一行，就像上面的例子一样。
+
+检查补丁是否损坏
+~~~~~~~~
+许多邮件如果设置不当就会破坏空白。 以下是两种常见的损坏类型：
+
+* 没有「任何」空白字符的空的上下文行。
+
+* 非空的上下文行，在开头有一个额外的空白。
+
+测试你的 MUA 是否设置正确的一个方法是：
+
+* 按照实际投稿的方式给自己发送补丁，只是不要在 `To:` 和 `Cc:` 行中填写邮件列表或维护者的地址。
+
+* 将该补丁保存为 UNIX 邮箱格式的文件。 称之为 a.patch，例如。
+
+* 应用它：
+
+    $ git fetch <project> master:test-apply
+    $ git switch test-apply
+    $ git restore --source=HEAD --staged --worktree :/
+    $ git am a.patch
+
+如果它不能正确应用，可能有各种原因。
+
+* 补丁本身不能干净地应用。 这很糟糕，但与你的 MUA 没有多大关系。 在这种情况下，你可能要先用 linkgit:git-rebase[1] 把补丁重新归位，再重新生成。
+
+* 如果邮件客户端损坏了补丁，am 会报告无法应用。此时请查看 `.git/rebase-apply/` 子目录，并进行以下检查：
+   查看 `patch` 文件的内容，对照上文列出的常见损坏情况逐项检查。
+
+* 同时检查 `info` 和 `final-commit` 文件。如果 `final-commit` 的内容与预期的提交说明不完全相同，收件人在应用补丁时很可能需要手动编辑提交说明。补丁邮件中类似“你好，这是我的第一个补丁。\n”的话，应放在标记提交说明结束的三个连字符行之后。
+
+针对 Mua 的提示
+----------
+这里有一些关于如何使用各种邮件工具成功地在线提交补丁的提示。
+
+GMail
+~~~~~
+Gmail 的网页界面无法关闭自动换行，因此从网页发送补丁邮件会破坏补丁的原有格式。可以用 `git send-email` 通过 Gmail 的 SMTP 服务器发送补丁，也可以用支持 IMAP 的邮件客户端连接 Google 的 IMAP 服务器，再从那里转发邮件。
+
+关于如何用 `git send-email` 通过 Gmail 的 SMTP 服务器发送补丁，参见 linkgit:git-send-email[1] 的示例一节。
+
+关于使用 IMAP 接口提交的提示，请参见 linkgit:git-imap-send[1] 的案例部分。
+
+Thunderbird
+~~~~~~~~~~~
+Thunderbird 默认会自动将邮件折行，并加上 `format=flowed` 标记。这两种行为都会导致生成的补丁邮件无法供 Git 使用。
+
+有三种不同的方法：使用插件来关闭换行，配置 Thunderbird 使其不纠缠补丁，或者使用外部编辑器来防止 Thunderbird 纠缠补丁。
+
+办法1（附加的）
+^^^^^^^^
+
+从 https://addons.thunderbird.net/thunderbird/addon/toggle-line-wrap 下载并安装 Toggle Line Wrap 扩展。它会在邮件编辑器的工具栏中添加可关闭的 “Line Wrap” 按钮。关闭后，就可以照常撰写邮件（剪切粘贴、`git format-patch` | `git imap-send` 等）。手动输入的文字需要自行换行。
+
+作为额外功能，该附加组件可以在撰写窗口中检测到补丁文本，并在尚未关闭自动换行时发出警告。
+
+此扩展需要调整几项高级配置（`about:config`）。具体设置见下载页面。
+
+方法#2（配置）
+^^^^^^^^
+三个步骤：
+
+1. 将邮件撰写格式设为纯文本：在“编辑 → 账户设置 → 撰写与地址”中，取消勾选“以 HTML 格式撰写邮件”。
+
+2. 配置你的一般组成窗口，使其不被包裹。
++
+在 Thunderbird 2 中：编辑...偏好...组成，将纯文本信息包在 0 处
++
+在 Thunderbird 3 中：编辑...偏好...高级...配置编辑器。 搜索 "mail.wrap_long_lines"。 切换它，确保它被设置为 "`false`"。另外，搜索 "mailnews.wraplength" 并将其设置为 0。
+
+3. 禁止使用 format=flowed： 编辑...偏好...高级...配置编辑器。 搜索 "mailnews.send_plaintext_flowed"。 拨动它，确保它被设置为 `false`。
+
+设置完成后，就可以照常撰写邮件（剪切粘贴、`git format-patch` | `git imap-send` 等），补丁内容也能保持完整。
+
+方法三（外部编辑）
+^^^^^^^^^
+
+需要以下 Thunderbird 扩展： https://mjg.github.io/AboutConfig/ 中的 AboutConfig 和 https://globs.org/articles.php?lng=en&pg=8 中的 External Editor
+
+1. 用你选择的方法把补丁准备成一个文本文件。
+
+2. 在打开撰写窗口之前，使用 Edit->Account Settingd 取消勾选要用来发送补丁的账户的 "Composition & Addressing" 面板中的 "Compose messages in HTML format" 设置。
+
+3. 在打开补丁的邮件编辑窗口 _之前_，先在 Thunderbird 主窗口中通过 Tools->about:config 将下列设置改为指定的值：
++
+----
+	mailnews.send_plaintext_flowed  => false
+	mailnews.wraplength             => 0
+----
+
+4. 打开一个作曲窗口，点击外部编辑器图标。
+
+5. 在外部编辑器窗口，读入补丁文件并正常退出编辑器。
+
+题外话：也许可以用 about:config 和以下设置来完成第二步，但还没有人试过。
+
+----
+	mail.html_compose                       => false
+	mail.identity.default.compose_html      => false
+	mail.identity.id?.compose_html          => false
+----
+
+contrib/thunderbird-patch-inline 中有一个脚本，可以帮助你以一种简单的方式将补丁加入 Thunderbird。要使用它，请执行上面的步骤，然后使用该脚本作为外部编辑器。
+
+KMail
+~~~~~
+这应该有助于你使用 KMail 在线提交补丁。
+
+1. 把补丁准备成一个文本文件。
+
+2. 点击 "New Mail"。
+
+3. 在合成器窗口的 "Otions" 下，确保没有设置 "Word warp"。
+
+4. Use Message -> Insert file... 并插入补丁。
+
+5. 回到撰写窗口：在信息中添加你想要的任何其他文本，完成地址和主题字段，然后按发送。
+
+[[BASE_TREE_INFORMATION]]
+基准树信息
+-----
+
+基准树信息块帮助维护者或第三方测试人员确定补丁系列适用的确切状态。它包含一个“基准提交”，即大家开展工作所依据的稳定项目历史中一个公认的提交，还可包含零个或多个“前置补丁”。这些前置补丁是各方已知、但尚未纳入基准提交、正在流转的补丁。应用本系列之前，必须先按拓扑顺序将前置补丁应用到基准提交之上。
+
+“基准提交”写作“`base-commit:` ”，后跟用 40 位十六进制数表示的提交对象名。“前置补丁”写作“`prerequisite-patch-id:` ”，后跟 40 位十六进制的补丁标识。将补丁传给 `git patch-id --stable` 即可取得该标识。
+
+想象一下，在公开提交的 P 之上，你应用了别人的知名补丁 X、Y 和 Z，然后建立了由 A、B、C 三个补丁组成的系列，历史会是这样：
+
+................................................
+---P---X---Y---Z---A---B---C
+................................................
+
+使用 `git format-patch --base=P -3 C`（或其变体，例如使用 `--cover-letter` 或使用 `Z..C` 代替 `-3 C` 来指定范围），基础树信息块会显示在命令输出的第一个信息（第一个补丁，或封面信）的末尾，像这样：
+
+----
+base-commit: P
+prerequisite-patch-id: X
+prerequisite-patch-id: Y
+prerequisite-patch-id: Z
+----
+
+对于非线性拓扑结构，如
+
+................................................
+---P---X---A---M---C
+    \         /
+     Y---Z---B
+................................................
+
+你也可以使用 `git format-patch --base=P -3 C` 来生成 A、B 和 C 的补丁，P、X、Y、Z 的标识符被附加在第一条信息的末尾。
+
+如果在 cmdline 中设置 `--base=auto`，它将自动计算基础提交，作为远程跟踪分支和 cmdline 中指定的修订范围的顶端提交的合并基础。 对于本地分支，在使用此选项之前，需要通过 `git branch --set-upstream-to` 使其跟踪远程分支。
+
+实例
+--
+
+* 提取修订 R1 与 R2 之间的提交，再使用 `git am` 将它们逐个拣选到当前分支之上：
++
+------------
+$ git format-patch -k --stdout R1..R2 | git am -3 -k
+------------
+
+* 提取所有在当前分支但不在原生分支中的提交：
++
+------------
+$ git format-patch origin
+------------
++
+每次提交都会在当前目录下创建一个单独的文件。
+
+* 提取自项目创建以来从 `origin` 可以到达的所有提交：
++
+------------
+$ git format-patch --root origin
+------------
+
+* 与前者相同：
++
+------------
+$ git format-patch -M -B origin
+------------
++
+它还会识别重命名和完整重写，生成可表示重命名的补丁。这类补丁输出的文本更少，通常也更便于审阅。Git 之外的 `patch` 程序无法识别这种格式，因此只有在确定收件人会用 Git 应用补丁时才使用它。
+
+* 从当前分支中提取三个最重要的提交，并将其格式化为可发送电子邮件的补丁：
++
+------------
+$ git format-patch -3
+------------
+
+注意事项
+----
+
+请注意，`format-patch` 将从输出中省略合并提交，即使它们是请求范围的一部分。一个简单的 “补丁” 并不包括足够的信息让接收端重现同一个合并提交。
+
+=== 应用补丁
+
+用 linkgit:git-am[1] 应用 linkgit:git-format-patch[1] 的输出时，得到的提交说明可能与原文不同。实际应用的补丁也可能与生成的补丁不同，甚至可能完全无法应用。
+ifdef::git-am[]
+具体的语法规则见上文的<<discussion,讨论>>一节。
+endif::git-am[]
+
+ifndef::git-am[]
+具有下列任一形式的行：
+
+* 三个破折号和行末，或
+* 以 `diff -` 开头的行，或
+* 以 `Index: ` 开头的行
+
+被认为是一个补丁的开始，提交日志信息在第一次出现这样的行之前就结束了。
+[]
+endif::git-am[]
+
+提交说明中未缩进的差异文本尤其容易引起问题。这段差异可能随真正的补丁一起被应用，也可能因其目标无法匹配而导致整个补丁应用失败。比如，Markdown 代码块里的差异文本就可能触发这种情况。
+
+解决办法是为差异文本或其他可能引起问题的文字加上缩进。
+
+直接从邮箱应用补丁时，这种内容偏差可能很容易发现。来自 Git 的改动也可能成批应用，那时就难以察觉了。例如，Linux 发行版可能通过补丁文件，在上游仓库的提交之上叠加自己的更改。可见，此行为也会影响邮件工作流以外的使用场景。
+
+鉴于这些限制，可能会想到改用 `patch`(1) 之类的通用工具。不过，`patch`(1) 除了会像 linkgit:git-am[1] 一样查找未缩进的差异，还会尝试应用已缩进的差异。
+[]
+
+参见
+--
+linkgit:git-am[1], linkgit:git-send-email[1]
+
+GIT
+---
+属于 linkgit:git[1] 文档

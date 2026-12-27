@@ -1,0 +1,4616 @@
+git-config(1)
+=============
+
+名称
+--
+git-config - 获取和设置仓库或全局选项
+
+
+概述
+--
+[verse]
+'git config list' [<文件选项>] [<显示选项>] [--includes]
+'git config get' [<文件选项>] [<显示选项>] [--includes] [--all] [--regexp] [--value=<模式>] [--fixed-value] [--default=<默认值>] [--url=<URL>] <名称>
+'git config set' [<文件选项>] [--type=<类型>] [--all] [--value=<模式>] [--fixed-value] <名称> <值>
+'git config unset' [<文件选项>] [--all] [--value=<模式>] [--fixed-value] <名称>
+'git config rename-section' [<文件选项>] <旧名称> <新名称>
+'git config remove-section' [<文件选项>] <名称>
+'git config edit' [<文件选项>]
+'git config' [<文件选项>] --get-colorbool <名称> [<标准输出是否为终端>]
+
+描述
+--
+你可以用这个命令查询/设置/替换/取消选项。名称(name)实际上是用点隔开的节和键，值(value)会被转义。
+
+使用 `--append` 可为同一选项添加多行值。要更新或取消设置可能有多行值的选项，须指定 `--value=<模式>`，其中模式是扩展正则表达式，除非同时使用 `--fixed-value`。只有与模式匹配的现有值才会被更新或取消设置。要处理*不匹配*的行，可在模式前加一个感叹号（另见 <<EXAMPLES>>）。此用法仅在未使用 `--fixed-value` 时有效。
+
+`--type=<类型>` 选项指示 'git config' 确保传入和传出的值在给定的 <类型> 下是可以被规范化的。 如果没有给定 `--type=<类型>`，将不执行规范化。调用者可以用 `--no-type` 选项取消现有 `--type` 选项的指定。
+
+读取配置时，默认从系统、全局和资源库的本地配置文件中读取数值，选项 `--system`、`--global`、`--local`、`--worktree` 和 `--file<文件名>` 可以用来告诉命令只从选定的位置读取（见<<FILES>>）。
+
+写入时，新值默认写入仓库的本地配置文件，选项 `--system`、`--global`、`--worktree`、`--file <文件名>` 可以用来告诉命令写到那个位置（你可以给出 `--local` 选项，但是默认选项就是本地(local)）。
+
+该命令出错时将以非零状态失败。 以下是一些退出代码：
+
+- 该节或键无效（退出代码为1），
+- 没有提供节或键（退出值为2），
+- 配置文件无效（退出代码为3），
+- 配置文件无法写入（退出代码为4），
+- 你试图取消一个不存在的选项（退出代码为5），
+- 你试图取消/设置一个多行匹配的选项（退出代码为5），或
+- 试图使用一个无效的正则表达式（退出代码为6）。
+
+执行成功时，该命令返回退出代码0。
+
+所有可用配置变量的列表可以通过 `git help --config` 命令获取。
+
+命令
+--
+
+list::
+	列出配置文件中设置的所有变量，以及它们的值。
+
+get::
+	发出指定键的值。如果配置中键出现多次，则发出最后一个值。如果指定了 `--all`，则发出与键关联的所有值。如果键不存在，则返回错误代码 1。
+
+'set'::
+	为一个或多个配置选项设置值。默认情况下，此命令拒绝写入多值配置选项。传递 `--all` 将用新值替换所有多值配置选项，而 `--value=` 将替换所有其值与给定模式匹配的配置选项。
+
+'unset'::
+	取消设置一个或多个配置选项的值。默认情况下，此命令拒绝取消设置多值键。传递 `--all` 将取消设置所有多值配置选项，而 `--value` 将取消设置所有其值与给定模式匹配的配置选项。
+
+rename-section::
+	将给定的节重命名为一个新的名称。
+
+remove-section::
+	从配置文件中删除了该节。
+
+edit::
+	打开编辑器修改指定的配置文件。可使用 `--system`、`--global`、`--local`（默认）、`--worktree` 或 `--file <配置文件>` 选择文件。
+
+[[OPTIONS]]
+选项
+--
+
+--replace-all::
+	默认最多替换一行。使用此选项会替换与键匹配的所有行；若同时指定 `--value=<pattern>`，则只替换值也匹配该模式的行。
+
+--append::
+	为选项添加一行，保留已有值。这与在 `set` 中指定 `--value=^$` 等效。
+
+--comment <消息>::
+	在新的或修改过的行末尾添加注释。
++
+如果 _<消息>_ 以一个或多个空白字符开头，后面紧跟 `#`，就原样使用。如果直接以 `#` 开头，就先加一个空格。其他情况下，在开头加上 `" # "`（一个空格、一个井号，再加一个空格）。生成的字符串紧跟在变量值之后。_<消息>_ 不能包含换行符，因此不支持多行注释。
+
+--all::
+	与 `get` 一起使用时，返回多值键的所有值。
+
+--regexp::
+	与 `get` 一起使用时，将名称解释为正则表达式。匹配目前区分大小写，针对规范化后的键名进行：节名和变量名转换为小写，子节名保留原有大小写。
+
+--url=<URL>::
+	当给定一个由两部分组成的名称 section.key 时，返回 section.<URL>.key 的值，其 <URL> 部分是给定的最相匹配的 URL（如果没有这样的键存在，section.key 的值将作为备用值）。 当只给出 section 的名称时，对 section 中的所有 key 进行处理，并将其列出。 如果没有找到值，返回错误代码 1（section: 节，key:键；在配置文件中是这样的 [section] key=value）。
+
+--global::
+	对于写入选项：写入全局的 `~/.gitconfig` 文件而不是仓库的 `.git/config` 文件，如果该文件存在而 `~/.gitconfig` 文件不存在，则写入 `$XDG_CONFIG_HOME/git/config` 文件。
++
+对于读取选项：只从全局的 `~/.gitconfig` 和 `$XDG_CONFIG_HOME/git/config` 中读取，而不是从所有可用文件中读取。
++
+另请参见<<FILES>>。
+
+--system::
+	对于写选项：写到系统范围内的 `$(prefix)/etc/gitconfig` 文件中，而不是仓库中的 `.git/config` 文件。
++
+对于读取选项：只从系统范围内的 `$(prefix)/etc/gitconfig` 读取，而不是从所有可用文件中读取。
++
+另请参见<<FILES>>。
+
+--local::
+	对于写选项：写到仓库的 `.git/config` 文件中。 这是默认行为。
++
+对于读取选项：只从仓库 `.git/config` 文件中读取，而不是从所有可用文件中读取。
++
+另请参见<<FILES>>。
+
+--worktree::
+	与 `--local` 选项类似，只是如果启用了 `extensions.worktreeConfig` ，则从 `$GIT_DIR/config.worktree` 读取或写入。如果没有，则与 `--local` 选项行为相同。注意，对于主工作区， `$GIT_DIR` 等于 `$GIT_COMMON_DIR`，但对于其他工作区，它的形式是 `$GIT_DIR/worktrees/<id>/`。了解如何启用 `extensions.worktreeConfig`，参见 linkgit:git-worktree[1] 。
+
+-f <配置文件>::
+--file <配置文件>::
+	对于写入选项：写到指定的文件，而不是仓库 `.git/config` 文件。
++
+对于读取选项：只从指定的文件而不是从所有可用的文件中读取。
++
+另请参见<<FILES>>。
+
+--blob <blob>::
+	类似于 `--file` 选项，但使用指定的数据对象而不是文件。例如，你可以使用 'master:.gitmodules' 来读取主分支中 '.gitmodules' 文件中的值。参见 linkgit:gitrevisions[7] 中的 “指定的修正” 部分，以获得更完整的数据对象名称拼写方式。
+
+`--value=<模式>`::
+`--no-value`::
+	在 `get`、`set` 和 `unset` 模式下，仅匹配 _<pattern>_。除非给出 `--fixed-value`，否则该模式为扩展正则表达式。
++
+使用 `--no-value` 来 unset _<pattern>_。
+
+--fixed-value::
+	与 `--value=<模式>` 一起使用时，将 _<模式>_ 视为精确字符串而非正则表达式。这样只有值与 _<模式>_ 完全相同的名称/值对才会匹配。
+
+--type <类型>::
+  'git config' 将确保任何输入或输出在给定的类型约束下是有效的，并将以 `<类型>` 的规范形式将输出的值规范化。
++
+有效的 `<类型>` 包括：
++
+--
+- 'bool'：将 `true`、`yes`、`on` 和正数统一转换为“true”，将 `false`、`no`、`off` 和 `0` 统一转换为“false”。
+- 'int'：将数值规范化为简单的十进制数字。可选的后缀 'k'、'm' 或 'g' 将导致输入的值被乘以 1024、1048576 或 1073741824。
+- 'bool-or-int'：如上所述，根据 'bool ' 或 'int' 进行规范化。
+- 'path'：通过在 `$HOME` 和 `~user` 的值中添加前导 `~` 来规范化指定用户的主目录。在设置值时，该说明符没有任何作用（但可以在命令行中使用 `git config section.variable ~/` 让 shell 进行扩展）。
+- 'expiry-date'：通过将固定或相对日期字符串转换为时间戳进行规范化。这个指定符在设置值时没有影响。
+- 'color'： 当获得一个值时，通过转换为 ANSI 颜色转义序列进行规范化。当设置一个值时，会进行理智检查，以确保给定的值可以被规范化为 ANSI 颜色，但它会按原样写入。
+--
++
+在 `list` 模式下，`--type <类型>` 参数对列出的每个配置值分别生效。如果某个值无法按指定类型解析，就从列表中省略该项。
+
+--bool::
+--int::
+--bool-or-int::
+--path::
+--expiry-date::
+  选择类型指定器的历史选项。更倾向于选择 `--type`（见上文）。
+
+--no-type::
+  取消先前设置的类型指定器（如果先前有的话）。这个选项要求 'git config' 不对检索的变量进行规范化处理。 `--no-type` 在没有 `--type=<类型>` 或 `--<类型>` 选项的情况下没有作用。
+
+-z::
+--null::
+	对于所有输出值和/或键的选项，总是用空字符（而不是换行）结束值。使用换行符作为键和值之间的分隔符。这样可以安全地解析输出，而不会被包含换行的值所混淆。
+
+--name-only::
+	使用 `list` 或 `get` 时，仅输出配置变量的名称。
+
+`--show-names`::
+`--no-show-names`::
+	在 `get` 模式下，除了值之外还显示配置键。除非给出 `--url` 且 _<name>_ 中没有子节，否则默认值为 `--no-show-names`。
+
+--show-origin::
+	用来源类型（文件、标准输入、blob、命令行）和实际来源（配置文件路径、引用或 blob id（如适用））对所有查询到的配置选项的输出进行扩充。
+
+--show-scope::
+	类似于 `--show-origin` 选项，它用该值的范围（工作区、本地、全局、系统、命令）来增加所有查询的配置选项的输出。
+
+--get-colorbool <名称> [<stdout-is-tty>]::
+
+	查找 `<名称>` 的颜色设置（例如 `color.diff`），输出 "true" 或 "false"。`<stdout-is-tty>` 的值应为 "true" 或 "false"，在颜色设置为 "auto" 时用于判断。若省略 `<stdout-is-tty>`，则检查命令自身的标准输出；应使用颜色时以状态码 0 退出，否则以状态码 1 退出。若未定义 `<名称>` 的颜色设置，则使用 `color.ui`。
+
+--includes::
+--no-includes::
+	在查找数值时尊重配置文件中的 `include.*` 指令。当给出一个特定的文件时，默认为 `off`（例如，使用 `--file`、`--global` 等），当搜索所有配置文件时，默认为 `on`。
+
+--default <值>::
+  当使用 `get` 时，如果没有找到所要求的变量，那么表现得就像是该变量被赋予了 <值> 这个值。
+
+弃用说明
+----
+
+以下模式已不再推荐使用，建议改用子命令。推荐迁移到新的语法。
+
+'git config <配置名称>'::
+	已由 `git config get <配置名称>` 替代。
+
+'git config <配置名称> <值> [<值模式>]'::
+	已由 `git config set [--value=<模式>] <配置名称> <值>` 替代。
+
+-l::
+--list::
+	已由 `git config list` 替代。
+
+--get <名称> [<值模式>]::
+	已由 `git config get [--value=<模式>] <配置名称>` 替代。
+
+--get-all <名称> [<值模式>]::
+	已由 `git config get [--value=<模式>] --all <名称>` 取代。
+
+--get-regexp <名称正则表达式>::
+	已由 `git config get --all --show-names --regexp <名称正则表达式>` 替代。
+
+--get-urlmatch <名称> <URL>::
+	已由 `git config get --url=<URL> <名称>` 取代。
+
+--get-color <名称> [<默认值>]::
+	已由 `git config get --type=color [--default=<默认值>] <配置名称>` 替代。
+
+--add <名称> <值>::
+	已由 `git config set --append <配置名称> <值>` 替代。
+
+--unset <名称> [<值模式>]::
+	已由 `git config unset [--value=<模式>] <名称>` 替代。
+
+--unset-all <名称> [<值模式>]::
+	已由 `git config unset [--value=<模式>] --all <配置名称>` 替代。
+
+--rename-section <旧配置名称> <新配置名称>::
+	已由 `git config rename-section <旧配置名称> <新配置名称>` 替代。
+
+--remove-section <名称>::
+	已由 `git config remove-section <配置名称>` 替代。
+
+-e::
+--edit::
+	已由 `git config edit` 替代。
+
+配置
+--
+仅在列出配置时才使用 `pager.config`，即使用 `list` 或可能返回多个结果的 `get` 时。默认使用分页器。
+
+[[FILES]]
+文件
+--
+
+默认情况下，'git config' 会从多个文件中读取配置选项：
+
+$(prefix)/etc/gitconfig::
+	全系统的配置文件。
+
+$XDG_CONFIG_HOME/git/config::
+~/.gitconfig::
+	用户特定的配置文件。当 XDG_CONFIG_HOME 环境变量没有设置或为空时，$HOME/.config/ 被用作 $XDG_CONFIG_HOME。
++
+这些文件也被称为 “全局” 配置文件。如果这两个文件都存在，就按照上面的顺序读取这两个文件。
+
+$GIT_DIR/config::
+	仓库特定的配置文件。
+
+$GIT_DIR/config.worktree::
+	这是可选的，只有当 $GIT_DIR/config 中存在 `extensions.worktreeConfig` 时才会被搜索到。
+
+你也可以在运行任何 git 命令时通过使用 `-c` 选项提供额外的配置参数。详情见 linkgit:git[1]。
+
+选项将从所有这些可用的文件中读取。如果全局或全系统的配置文件丢失或不可读，它们将被忽略。如果仓库的配置文件丢失或不可读，'git config' 将以非零的错误代码退出。如果文件不可读，会产生一个错误信息，但如果文件丢失，则不会产生错误信息。
+
+文件是按照上述顺序读取的，最后发现的值优先于之前读取的值。 当有多个值时，将使用所有文件中某个键的所有值。
+
+默认仅向仓库专属的配置文件写入选项。这也适用于 `set`、`unset` 等操作。*'git config' 每次只会修改一个文件*。
+
+你可以通过使用 `--file` 选项指定文件路径，或者使用 `--system`、`--global`、`--local` 或 `--worktree` 指定配置范围，来限制从哪些配置源读取或写入。 更多内容请参见上面的 <<OPTIONS>>。
+
+[[SCOPES]]
+范围
+--
+
+每个配置源都属于一个配置范围。这些范围包括：
+
+system::
+	$(prefix)/etc/gitconfig
+
+global::
+	$XDG_CONFIG_HOME/git/config
++
+~/.gitconfig
+
+local::
+	$GIT_DIR/config
+
+工作区::
+	$GIT_DIR/config.worktree
+
+命令::
+	GIT_CONFIG_{COUNT,KEY,VALUE} 环境变量（见下文 <<ENVIRONMENT>>）
++
+`-c` 选项
+
+除了 'command' 之外，每个范围都对应于一个命令行选项：`--system`、`--global`、`--local`、`--worktree`。
+
+当读取选项时，指定一个范围将只从该范围内的文件读取选项。当写选项时，指定一个范围将写到该范围内的文件（而不是仓库的特定配置文件）。参见上面的<<OPTIONS>>以获得完整的描述。
+
+大多数配置选项无论在哪个作用域中定义都会被尊重，但有些选项只在某些作用域中被尊重。完整的细节请参见相应选项的文档。
+
+受保护的配置
+~~~~~~
+
+受保护的配置指的是 'system'、'global' 和 'command' 范围。 出于安全考虑，某些选项只有在受保护的配置中指定时才会被尊重，否则会被忽略。
+
+Git 将这些作用域视为由用户或可信的管理员控制。这是因为控制这些作用域的攻击者可以在不使用 Git 的情况下造成实质性的伤害，所以假定用户的环境会保护这些作用域免受攻击。
+
+[[ENVIRONMENT]]
+环境变量
+----
+
+GIT_CONFIG_GLOBAL::
+GIT_CONFIG_SYSTEM::
+	从给定的文件中获取配置，而不是从全局或系统级配置中获取。详情见 linkgit:git[1]。
+
+GIT_CONFIG_NOSYSTEM::
+	是否跳过从全系统 $(prefix)/etc/gitconfig 文件中读取设置。详见 linkgit:git[1]。
+
+另请参见<<FILES>>。
+
+GIT_CONFIG_COUNT::
+GIT_CONFIG_KEY_<n>::
+GIT_CONFIG_VALUE_<n>::
+	如果 GIT_CONFIG_COUNT 被设置为一个正数，所有环境对 GIT_CONFIG_KEY_<n> 和 GIT_CONFIG_VALUE_<n> 到这个数字都将被添加到进程的运行时配置中。配置对是零索引的。任何缺失的键或值都被视为一个错误。空的 GIT_CONFIG_COUNT 与 GIT_CONFIG_COUNT=0 的处理方式相同，即不处理配置对。这些环境变量将覆盖配置文件中的值，但会被通过 `git -c` 传递的任何明确选项所覆盖。
++
+这在你想用一个共同的配置催生多个 git 命令，但又不能依赖一个配置文件的情况下很有用，例如在编写脚本时。
+
+GIT_CONFIG::
+	如果 `git config` 没有提供 `--file` 选项，则命令会使用 `GIT_CONFIG` 提供的文件，就像通过 `--file` 选项提供的一样。这个变量对其他 Git 命令没有影响，主要是为了兼容历史版本；通常不会用它来代替 `--file` 选项。
+
+[[EXAMPLES]]
+实例
+--
+
+给出一个这样的 .git/config：
+
+------------
+#
+# 这就是配置文件，并且
+# 一个'#' 或 ';' 字符表示
+# 一个注释
+#
+
+; 核心变量
+[core]
+	; 不信任文件模式
+	filemode = false
+
+; 我们的差异算法
+[diff]
+	external = /usr/local/bin/diff-wrapper
+	renames = true
+
+; 代理设置
+[core]
+	gitproxy=proxy-command for kernel.org
+	gitproxy=default-proxy ; 适用于其他所有网站
+
+; HTTP
+[http]
+	sslVerify
+[http "https://weak.example.com"]
+	sslVerify = false
+	cookieFile = /tmp/cookie.txt
+------------
+
+你可以用以下方法将文件模式设置为真
+
+------------
+% git config core.filemode true
+------------
+
+假设的代理命令条目实际上有一个后缀来辨别它们适用于什么URL。下面是如何将 kernel.org 的条目改为 "ssh"。
+
+------------
+% git config set --value='for kernel.org$' core.gitproxy '"ssh" for kernel.org'
+------------
+
+这确保了只有 kernel.org 的键/值对被替换。
+
+要删除重名的条目，请执行
+
+------------
+% git config unset diff.renames
+------------
+
+如果你想删除一个多变量的条目（如上面的 core.gitproxy），你必须提供一个与恰好一行的值相匹配的正则表达式。
+
+要查询一个给定键的值，可以这样做
+
+------------
+% git config get core.filemode
+------------
+
+或者，要查询一个多变量：
+
+------------
+% git config get --value="for kernel.org$" core.gitproxy
+------------
+
+如果你想知道一个多变量的所有值，可以这么做：
+
+------------
+% git config get --all --show-names core.gitproxy
+------------
+
+如果你喜欢危险操作，你可以用一个新的 core.gitproxy 来取代 *所有* core.gitproxy
+
+------------
+% git config set --all core.gitproxy ssh
+------------
+
+然而，如果你真的只想替换默认代理，即没有 "for ..." 后缀的那一行，可以这样做：
+
+------------
+% git config set --value='! for ' core.gitproxy ssh
+------------
+
+为了真正地只匹配带有感叹号的值，你必须
+
+------------
+% git config set --value='[!]' section.key value
+------------
+
+要添加一个新的代理，而不改变任何现有的代理，使用
+
+------------
+% git config set --append core.gitproxy '"proxy-command" for example.com'
+------------
+
+一个例子是在你的脚本中使用配置的自定义颜色：
+
+------------
+#!/bin/sh
+WS=$(git config get --type=color --default="blue reverse" color.diff.whitespace)
+RESET=$(git config get --type=color --default="reset" "")
+echo "${WS}your whitespace color or blue reverse${RESET}"
+------------
+
+对于 `https://weak.example.com` 中的 URL，`http.sslVerify` 被设置为 false，而对于所有其他的 URL，它被设置为 `true`：
+
+------------
+% git config get --type=bool --url=https://good.example.com http.sslverify
+true
+% git config get --type=bool --url=https://weak.example.com http.sslverify
+false
+% git config get --url=https://weak.example.com http
+http.cookieFile /tmp/cookie.txt
+http.sslverify false
+------------
+
+配置文件
+----
+
+Git 配置文件包含了一些影响 Git 命令行为的变量。每个仓库中的文件 `.git/config` 和可选的 `config.worktree`（见linkgit:git-worktree[1]的 “配置文件” 部分）用于存储该仓库的配置，`$HOME/.gitconfig` 用于存储每个用户的配置，作为 `.git/config` 文件的后退值。文件 `/etc/gitconfig` 可以用来存储全系统的默认配置。
+
+配置变量同时被 Git 的底层命令和上层命令使用。变量被分为几个部分，其中变量本身的完全合格的变量名是最后一个点分隔的部分，而部分名称是最后一个点之前的所有内容。变量名称不区分大小写，只允许使用字母数字字符和 `-`，并且必须以字母字符开头。 有些变量可能会出现多次；那么我们就说这个变量是多值的。
+
+语法
+~~
+
+语法比较灵活。大多数情况下会忽略空白字符，这里指空格（SP）和水平制表符（HT）。从字符 '#' 或 ';' 起直至行尾均为注释。空行会被忽略。
+
+该文件由章节和变量组成。 一个章节以方括号中的章节名称开始，一直到下一个章节开始。 节的名称是不区分大小写的。 在章节名称中只允许使用字母数字字符、`-` 和 `.`。 每个变量都必须属于某个部分，这意味着在第一次设置变量之前必须有一个部分标题。
+
+节可以进一步划分为子节。 要开始一个分节，请将其名称放在双引号中，与节的名称用空格隔开，放在节的标题中，如下面的例子：
+
+--------
+	[section "小节"]
+
+--------
+
+分节名称是区分大小写的，可以包含任何字符，除了换行和空字节。双引号 `"` 和反斜杠可以分别通过转义为 `\"` 和 `\\` 来包含。读取时，其他字符前面的反斜杠将被删除；例如，`\t` 被读作 `t`，`\0` 被读作 `0`。章节标题不能跨越多行。 变量可以直接属于某一节或某一小节。如果你有 `[section "小节"]`，你可以有 `[section]`，但不需要这样。
+
+还有一种废弃的 `[section.subsection]` 语法。在这种语法中，分节名称被转换为小写字母，并且也会敏感地比较大小写。这些分节名称遵循与章节名称相同的限制。
+
+所有其他行（以及部分标题之后的剩余行）都被认为是设置变量，形式为 'name = value'（或者只是 'name'，这是一个简写，表示变量是布尔值 "true"）。 变量名称不区分大小写，只允许使用字母数字字符和 `-`，并且必须以字母字符开头。
+
+围绕着 `name`、`=` 和 `value` 的空白字符会被丢弃。'value' 内部的空白字符会按原样保留。以 `#` 或 `;` 开始并延伸到行尾的注释会被丢弃。定义值的行可以通过以反斜杠（`\`）结尾来延续到下一行；反斜杠和行尾字符会被丢弃。
+
+如果 `value` 需要保留开头或结尾的空白字符，必须用双引号（`"`）括起来。在双引号内，双引号 `"` 和反斜杠 `\` 字符必须被转义：用 `\"` 表示 `"`，用 `\\` 表示 `\`。
+
+以下转义序列（除了 `\"` 和 `\\`）可以被识别：`\n` 表示换行符（NL），`\t` 表示水平制表（HT，TAB），`\b` 表示退格（BS）。 其他字符转义序列（包括八进制转义序列）是无效的。
+
+
+包括
+~~
+
+`include` 和 `includeIf` 部分允许你从另一个来源包含配置指令。这些部分的行为与其他部分相同，但如果 `includeIf` 部分的条件没有评估为真，则可以忽略；见下面的 “有条件的包含”。
+
+你可以通过设置特殊的 `include.path`（或 `includeIf.*.path` ）变量来包含另一个配置文件，即要包含的文件名。该变量将路径名作为其值，并接受 tilde 扩展。这些变量可以被多次赋予。
+
+被包含的文件的内容会被立即插入，就像它们是在 include 指令的位置被发现的一样。如果该变量的值是一个相对路径，则该路径被认为是相对于发现 include 指令的配置文件。 请看下面的例子。
+
+有条件的包括
+~~~~~~
+
+你可以通过设置 `includeIf.<条件>.path` 变量来有条件地包含另一个配置文件，即要包含的文件名称。
+
+条件以一个关键词开始，后面是冒号和一些数据，其格式和含义取决于关键词。支持的关键词有：
+
+`gitdir`::
+	关键字 `gitdir:` 后面的数据被用作匹配模式。如果. git 目录的位置与该模式相匹配，则满足包含条件。
++
+.git 位置可以是自动发现的，也可以来自 `$GIT_DIR` 环境变量。如果仓库是通过 .git 文件自动发现的（例如从子模块或链接的工作区树），.git 位置将是 .git 目录的最终位置，而不是 .git 文件的位置。
++
+该模式可以包含标准的通配符和两个额外的通配符，`**/` 和 `/**`，可以匹配多个路径组件。详情请参考 linkgit:gitignore[5]。为了方便起见：
+
+ * 如果该模式以 `~/` 开头，`~` 将被替换为环境变量 `HOME` 的内容。
+
+ * 如果模式以 `./` 开头，它将被替换为包含当前配置文件的目录。
+
+ * 如果模式不以 `~/` 、`./` 或 `/` 开头，`**/` 将被自动添加。例如，模式 `foo/bar` 变成 `**/foo/bar`，将匹配 `/any/path/to/foo/bar`。
+
+ * 如果模式以 `/` 结尾，`**` 将被自动添加。例如，模式 `foo/` 变成 `foo/**`。换句话说，它匹配 "foo" 和里面的所有内容，是递归的。
+
+`gitdir/i`::
+	这与 `gitdir` 相同，只是匹配时不区分大小写（例如，在不区分大小写的文件系统上）
+
+`worktree`::
+	关键字 `worktree` 和冒号后面的内容是一个通配模式。当前工作区的工作目录与该模式匹配时，包含条件即成立。
++
+工作区的位置是文件检出到的目录，即 `git rev-parse --show-toplevel` 返回的路径。`gitdir` 匹配的是 `.git` 目录的路径。对于关联工作区，应使用该工作区的文件所在目录，而非主仓库的 `.git` 目录。
++
+此模式使用与 `gitdir` 相同的通配语法，支持 `~/`、`./`、`**/` 以及以 `/` 结尾的前缀匹配。裸仓库没有工作区，因此永远不满足此条件。
++
+与 `gitdir` 不同，`worktree` 目前只匹配解析符号链接后得到的工作区实际路径。如果通过符号链接进入工作区，包含该链接名称的模式可能无法匹配，请使用实际路径。
++
+可以据此按照工作区在文件系统中的位置应用配置。例如，同一个人以个人和员工两种身份参与同一项目时，可以根据工作区检出到哪个目录，分别设置 `user.name` 和 `user.email`：
++
+----
+[includeIf "worktree:/home/user/work/"]
+    path = ~/.config/git/work.inc
+[includeIf "worktree:/home/user/personal/"]
+    path = ~/.config/git/personal.inc
+----
++
+`extensions.worktreeConfig`（见 linkgit:git-worktree[1]）也支持按工作区配置，但配置保存在每个仓库的 `.git/config.worktree` 文件中，而且需要在每个工作区中分别运行 `git config --worktree`。使用 `includeIf "worktree:..."` 时，只需在全局或系统配置文件（例如 `~/.config/git/config`）中设置一次，就能按工作区的位置对所有仓库生效。
+
+`worktree/i`::
+	与 `worktree` 相同，但匹配时忽略大小写（例如用于不区分大小写的文件系统）
+
+`onbranch`::
+	关键词 `onbranch:` 后面的数据被认为是一个带有标准通配符和两个额外的通配符的模式，`**/` 和 `/**`，可以匹配多个路径组件。 如果我们在一个工作区中，当前检出的分支的名称与该模式相匹配，则满足包含条件。
++
+如果模式以 `/` 结尾，`**` 将被自动添加。例如，模式 `foo/` 变成 `foo/**`。换句话说，它匹配所有以 "foo/" 开头的分支。如果你的分支是分层组织的，而你想将一个配置应用于该层级中的所有分支，这就很有用了。
+
+`hasconfig:remote.*.url:`::
+	这个关键词后面的数据被认为是一个带有标准的通配符和两个额外的通配符的模式，`**/` 和 `/**`，可以匹配多个组件。第一次看到这个关键词时，其余的配置文件将被扫描以寻找远程 URL（不应用任何值）。如果存在至少一个匹配该模式的远程 URL，则满足包含条件。
++
+由该选项包含的文件（直接或间接）不允许包含远程 URLs。
++
+请注意，与其他 includeIf 条件不同，解决这个条件依赖于读取条件时还不知道的信息。一个典型的用例是这个选项作为系统级或全局级的配置出现，而远程 URL 在本地级配置中；因此在解决这个条件时需要提前扫描。为了避免鸡生蛋蛋生鸡的问题，即潜在包含的文件会影响这些文件是否被潜在包含，Git 通过禁止这些文件影响这些条件的解决来打破这个循环（因此，禁止它们声明远程 URLs）。
++
+至于这个关键字的命名，是为了与支持更多基于变量的包含条件的命名方案相兼容，但目前 Git 只支持上述的确切关键字。
+
+`hostname`::
+	关键字 `hostname:` 后面是可使用标准通配符的模式。如果本机主机名与模式匹配，包含条件即成立。
++
+用于匹配的主机名取决于系统配置，可以是短名称（如“myhost”），也可以是完全限定域名（如“myhost.example.com”）。运行 `git var GIT_HOSTNAME` 可查看 Git 实际使用的主机名（见 linkgit:git-var[1]）。
+
+关于通过 `gitdir` 和 `gitdir/i` 进行匹配的一些补充说明：
+
+ * `$GIT_DIR` 中的符号链接在匹配前没有被解决。
+
+ * 在 `$GIT_DIR` 之外，符号链接和实际路径版本的路径都将被匹配。例如，如果 ~/git 是 /mnt/storage/git 的符号链接，`gitdir:~/git` 和 `gitdir:/mnt/storage/git` 都会匹配。
++
+在 v2.13.0 版本中，这个功能的初始版本不是这样的，它只匹配 realpath 版本。想要与这个功能的初始版本兼容的配置，要么只指定 realpath 版本，要么就指定两个版本。
+
+ * 请注意，"../" 不是特殊的，将按字面意思匹配，这不太可能是你想要的。
+
+示例
+~~
+
+----
+# 核心变量
+[core]
+	; 不信任文件模式
+	filemode = false
+
+# 我们的差异算法
+[diff]
+	external = /usr/local/bin/diff-wrapper
+	renames = true
+
+[branch "devel"]
+	remote = origin
+	merge = refs/heads/devel
+
+# 代理设置
+[core]
+	gitProxy="ssh" for "kernel.org"
+	gitProxy=default-proxy ; 其余为
+
+[include]
+	path = /path/to/foo.inc ; 按绝对路径包含
+	path = foo.inc ; find "foo.inc" 相对于当前文件
+	path = ~/foo.inc ; 在您的 `$HOME` 目录中找到 "foo.inc"
+
+;如果 $GIT_DIR 是 /path/to/foo/.git 就包含
+[includeIf "gitdir:/path/to/foo/.git"]
+	path = /path/to/foo.inc
+
+;包括 /path/to/group 内的所有仓库
+[includeIf "gitdir:/path/to/group/"]
+	path = /path/to/foo.inc
+
+; 包括 $HOME/to/group 内的所有仓库
+[includeIf "gitdir:~/to/group/"]
+	path = /path/to/foo.inc
+
+; 工作区位于 /path/to/project-build 时包含此文件
+[includeIf "worktree:/path/to/project-build"]
+	path = build-config.inc
+
+; 对 /path/to/group 下的所有工作区包含此文件
+[includeIf "worktree:/path/to/group/"]
+	path = group-config.inc
+
+; 相对路径总是相对于包括
+; 文件（如果条件为真）；其位置不受
+; 的位置不受条件的影响。
+[includeIf "gitdir:/path/to/group/"]
+	path = foo.inc
+
+; 只有工作区当前检出了 foo-branch 
+; 才包括
+[includeIf "onbranch:foo-branch"]
+	path = foo.inc
+
+; 只有在给定 URL 的远程仓库存在的情况下才包括（注意
+; 这样的URL可能在以后的文件中提供，或者在这个文件被读取后的一个
+; 文件中提供，正如在这个例子中看到的那样)
+[includeIf "hasconfig:remote.*.url:https://example.com/**"]
+	path = foo.inc
+[remote "origin"]
+	url = https://example.com/git
+
+; 仅当本机主机名与 some-hostname 匹配时包含此文件
+[includeIf "hostname:some-hostname"]
+	path = foo.inc
+----
+
+值
+~
+
+许多变量的值都被当作一个简单的字符串，但有些变量取的是特定类型的值，对于如何拼写它们有一些规则。
+
+布尔::
+
+       当一个变量被称为采取布尔值时，许多同义词被接受为 'true' 和 'false' ；这些都是不分大小写的。
++
+--
+	真;; 布尔真值是 `yes`、`on`、`true` 和 `1`。 此外，一个没有 `= <值>` 的变量被认为是真。
+
+	假;; 布尔假值是 `no`、`off`、`false`、`0` 和空字符串。
+--
++
+当使用 `--type=bool` 类型指定符将一个值转换为其规范形式时，'git config' 将确保输出为 "true" 或 "false"（用小写字母拼写）。
+
+整数::
+       许多指定各种尺寸的变量的值可以以 `k`、`M`...为后缀，表示 “以1024为比例的数字”、“以1024x1024为比例”，等等。
+
+color::
+       接受颜色的变量的值是一个颜色（最多两个，一个用于前景，一个用于背景）和属性（你想要多少就有多少）的列表，用空格分隔。
++
+接受的基本颜色是 `normal`、`black`、`red`、`green`、`yellow`、`blue`、`magenta`、`cyan`、`white` 和 `default`。 给出的第一种颜色是前景；第二种是背景。 除了 `normal` 和 `default` 之外，所有的基本颜色都有一个明亮的变体，可以通过在颜色前面加上 `bright` 来指定，例如 `brightred`。
++
+颜色 `normal` 不会使颜色发生变化。它与空字符串相同，但在单独指定背景颜色时可以作为前景颜色（例如，"normal red"）。
++
+颜色 `default` 明确地将颜色重置为终端的默认值，例如，指定一个清除的背景。虽然不同的终端有差异，但这通常与设置为 "white black" 不一样。
++
+颜色也可以用 0 到 255 之间的数字来表示；这些颜色使用 ANSI 256 色模式（但注意不是所有的终端都支持这个）。 如果你的终端支持，你也可以指定 24 位 RGB 值为十六进制，如 `#ff0ab3`。也可以指定 12 位 RGB 值，例如 `#f1b` 等价于 24 位颜色 `#ff11bb`。
++
+可接受的属性是 `bold`、`dim`、`ul`、`blink`、`reverse`、`italic` 和 `strike`（用于划掉的字母或 “删除线”）。 任何属性相对于颜色的位置（在前，在后，或在中间）并不重要。特定的属性可以通过在它们前面加上 `no` 或 `no-` 来关闭（例如，`noreverse`，`no-ul`，等等）。
++
+伪属性 `reset` 在应用指定的着色之前重置所有颜色和属性。例如，`reset green` 将导致一个绿色的前景和默认的背景，没有任何激活的属性。
++
+一个空的颜色字符串根本不会产生任何颜色效果。这可以用来避免给特定的元素上色而不完全禁用颜色。
++
+对于 git 的预定义颜色槽，属性是为了在彩色输出的每一项开始时被重置。所以将 `color.decorate.branch` 设置为 `black` 会将该分支名称涂成普通的 `black`，即使同一输出行中的前一个东西（例如 `log --decorate` 输出中的分支名称列表前的括号）被设置为 `bold` 或其他属性。 然而，自定义的日志格式可能会做更复杂和分层的着色，而否定的形式在那里可能很有用。
+
+路径名::
+	一个获取路径名值的变量可以被赋予一个以 "`~/`" 或 "`~user/`" 开头的字符串，通常的 tilde 扩展会发生在这样一个字符串上： `~/` 被扩展为 `$HOME` 的值，而 `~user/` 被扩展为指定用户的主目录。
++
+如果一个路径以 `%(prefix)/` 开头，其余部分将被解释为相对于 Git 的 "运行时前缀" 的路径，即相对于 Git 本身安装的位置。例如，`%(prefix)/bin/` 指的是 Git 可执行文件本身所在的目录。如果 Git 在编译时不支持运行时前缀，那么编译时的前缀将被替代。在不太可能的情况下，如果需要指定一个不应该被扩展的字面路径，需要以 `./` 为前缀，就像这样： `./%(prefix)/bin`。
++
+如果前缀为 `:(optional)`，当指定的路径不存在时，将把该配置变量视为不存在。
+
+变量
+~~
+
+请注意，这个列表并不全面，也不一定完整。 对于特定命令的变量，你会在相应的手册页中找到更详细的描述。
+
+其他与 git 相关的工具可能也确实使用了他们自己的变量。 当发明新的变量用于自己的工具时，要确保它们的名字不与 Git 本身和其他流行的工具所使用的名字冲突，并在你的文档中描述它们。
+
+`add.ignoreErrors`::
+`add.ignore-errors` (deprecated 弃用)::
+	当某些文件由于索引错误而无法添加时，使用 `git add` 以继续添加文件。
+ifdef::git-add[]
+	与 `--ignore-errors` 选项作用相同。
+endif::git-add[]
+ifndef::git-add[]
+	等同于 linkgit:git-add[1] 的 `--ignore-errors` 选项。
+endif::git-add[]
+	`add.ignore-errors` 已经被弃用，
+	因为它不符合配置变量的常规命名约定。
+[]
+
+advice.*::
+	这些变量控制 Git 为新用户提供的各类提示。默认情况下，Git 会显示提示，并说明如何关闭它。如果你已经了解某个问题，可以将对应的变量设为 `false`，关闭该提示。
++
+这些提示供人阅读，因此写入标准错误。如果工具将 Git 作为子进程运行，而这些提示会干扰工具，可以在环境中设置 `GIT_ADVICE=0`，关闭所有提示。
++
+--
+	addEmbeddedRepo::
+		用户意外地把一个 Git 仓库
+		添加到另一个仓库中时显示。
+	addEmptyPathspec::
+		运行 `git add` 时
+		未指定路径规格参数，则显示此提示。
+	addIgnoredFile::
+		尝试将被忽略的文件
+		添加到索引时显示。
+	amWorkDir::
+		linkgit:git-am[1] 无法应用补丁文件时，
+		指出该文件所在的位置。
+	ambiguousFetchRefspec::
+		多个远程仓库的获取引用规格
+		映射到同一远程跟踪分支命名空间，
+		导致无法设置分支跟踪关系时显示。
+	checkoutAmbiguousRemoteBranchName::
+		当传给
+		linkgit:git-checkout[1] 或 linkgit:git-switch[1] 的参数
+		匹配多个远程仓库中同名的跟踪分支时，
+		Git 会显示此提示。
+		如果参数只匹配一个远程跟踪分支，
+		Git 原本会检出该分支。
+		在某些会显示此提示的情况下，
+		可以指定默认使用的远程仓库。
+		设置方法见配置变量
+		`checkout.defaultRemote`。
+	commitBeforeMerge::
+		linkgit:git-merge[1] 为避免覆盖本地改动
+		而拒绝合并时显示。
+	detachedHead::
+		用户通过 linkgit:git-switch[1]
+		或 linkgit:git-checkout[1]
+		进入 HEAD 游离状态时，
+		说明如何在此位置创建本地分支。
+	diverging::
+		无法快进时显示。
+	fetchRemoteHEADWarn::
+		linkgit:git-fetch[1] 发现远程 `HEAD`
+		与本地设置不同时，如果用户已选择接收此类警告，
+		则显示此提示。
+	fetchShowForcedUpdates::
+		linkgit:git-fetch[1] 更新引用后，
+		如果判断哪些更新是强制更新耗时过长，则显示提示。
+		也用于提醒用户这项检查已关闭。
+	forceDeleteBranch::
+		用户尝试删除尚未完全合并的分支，
+		又未指定强制删除选项时显示。
+	historyUpdateRefs::
+		如果本地分支无法改写为压缩合并所得提交的后代，
+		导致 `git history squash` 拒绝执行，
+		则提示用户可以使用 `--update-refs=head`。
+	ignoredHook::
+		钩子因未设为可执行
+		而被忽略时显示。
+	implicitIdentity::
+		Git 根据系统用户名和域名
+		推断用户身份时，
+		说明如何自行配置身份信息。
+	mergeConflict::
+		各种命令因冲突而停止时显示。
+	nestedTag::
+		用户尝试给标签对象再打一个标签时显示。
+	pushAlreadyExists::
+		linkgit:git-push[1] 拒绝无法按快进方式进行的更新时显示
+		（例如更新已有标签）。
+	pushFetchFirst::
+		若远程引用指向本地没有的对象，
+		linkgit:git-push[1] 拒绝覆盖该引用时，
+		会显示此提示。
+	pushNeedsForce::
+		以下两种更新被 linkgit:git-push[1] 拒绝时显示：
+		覆盖一个指向无法解析为提交的对象的远程引用，
+		或让远程引用改为指向
+		无法解析为提交的对象。
+	pushNonFFCurrent::
+		对当前分支的更新无法快进，
+		导致 linkgit:git-push[1] 失败时显示。
+	pushNonFFMatching::
+		运行 linkgit:git-push[1] 显式推送“匹配的引用”时，
+		如果遇到非快进错误，则显示此提示。
+		这里的显式推送指使用 `:`，
+		或指定当前分支以外的引用规格。
+	pushRefNeedsUpdate::
+		分支的远程跟踪引用包含本地尚未取得的更新，
+		导致 linkgit:git-push[1] 拒绝强制更新该分支时，
+		会显示此提示。
+	pushRepoLooksLikeRef::
+		传给 linkgit:git-push[1] 的仓库参数
+		没有配置为远程仓库，却形似 `<remote>/<branch>` 引用时，
+		会提示用户将远程仓库和分支
+		作为两个单独的参数传入。
+	pushUnqualifiedRefname::
+		linkgit:git-push[1] 无法根据源引用和目标引用
+		推断源引用在远程应属于哪个命名空间，
+		但仍能根据源对象的类型
+		给出推送建议时，会显示此提示。
+		建议的目标是 `refs/heads/*`
+		或 `refs/tags/*`。
+	pushUpdateRejected::
+		将此变量设为 `false` 可同时关闭
+		`pushNonFFCurrent`、`pushNonFFMatching`、`pushAlreadyExists`、
+		`pushFetchFirst`、`pushNeedsForce` 和
+		`pushRefNeedsUpdate`。
+	rebaseTodoError::
+		编辑变基待办列表后出现错误时显示。
+	refSyntax::
+		用户提供无效的引用名称时，
+		提示用户查阅引用语法文档。
+	resetNoRefresh::
+		linkgit:git-reset[1] 在重置后
+		刷新索引耗时超过 2 秒时，
+		提示用户可以使用 `--no-refresh` 选项。
+	resolveConflict::
+		各种命令因冲突而无法
+		执行所请求的操作时显示。
+	rmHints::
+		linkgit:git-rm[1] 执行失败时，
+		在输出中说明如何从当前状态继续。
+	sequencerInUse::
+		已有一个序列操作命令正在执行时显示。
+	skippedCherryPicks::
+		linkgit:git-rebase[1] 跳过已经拣选到
+		上游分支的提交时显示。
+	sparseIndexExpanded::
+		稀疏索引展开为完整索引时显示。
+		这通常是因为稀疏检出范围之外
+		出现了意料之外的文件。
+	statusAheadBehind::
+		linkgit:git-status[1] 计算本地引用相对于远程跟踪引用
+		领先和落后的提交数时，如果用时超出预期，
+		则显示此提示。
+		如果 `status.aheadBehind` 为 false，或给出了
+		`--no-ahead-behind` 选项，则不显示。
+	statusHints::
+		在以下位置说明如何从当前状态继续：
+		linkgit:git-status[1] 的输出，
+		用 linkgit:git-commit[1] 编写提交说明时
+		显示的模板，
+		以及 linkgit:git-switch[1] 或
+		linkgit:git-checkout[1] 切换分支时显示的帮助信息。
+	statusUoption::
+		linkgit:git-status[1] 列出未跟踪的文件
+		耗时超过 2 秒时，
+		提示用户可以使用 `-u` 选项。
+	submoduleAlternateErrorStrategyDie::
+		submodule.alternateErrorStrategy 选项设为 "die"
+		并因此触发致命错误时显示。
+	submoduleMergeConflict::
+		遇到无法简单解决的
+		子模块合并冲突时显示。
+	submodulesNotUpdated::
+		运行子模块命令时，如果先前未运行
+		`git submodule update --init` 而导致失败，则显示此提示。
+	suggestDetachingHead::
+		未显式指定 `--detach` 选项，
+		导致 linkgit:git-switch[1] 拒绝让 HEAD 游离时显示。
+	updateSparsePath::
+		要求 linkgit:git-add[1] 或 linkgit:git-rm[1]
+		更新当前稀疏检出范围之外的索引条目时，
+		会显示此提示。
+	waitingForEditor::
+		Git 正在等待编辑器输入时显示。
+		例如编辑器在终端外启动时，此提示有助于说明等待的原因。
+	worktreeAddOrphan::
+		用户尝试从无效的引用创建工作树时，
+		说明如何改为创建一个
+		尚无提交的新分支。
+--
+[]
+
+alias.*::
+alias.*.command::
+	为 linkgit:git[1] 命令入口定义别名。有两种写法：
++
+--
+1. 不使用子节，例如 `[alias] co = checkout`。别名（本例中的 "co"）只能包含 ASCII 字母、数字和 `-`，匹配时不区分大小写。
+2. 使用子节，例如 `[alias "co"] command = checkout`。别名可以包含除换行符和 NUL 字节以外的任意字符，包括 UTF-8 字符。Git 按原始字节区分大小写进行匹配。别名执行的操作由 `command` 指定。
+--
++
+实例：
++
+----
+# 不使用子节（仅允许 ASCII 字母、数字和连字符）
+[alias]
+    co = checkout
+    st = status
+
+# 使用子节（允许任意字符，包括 UTF-8 字符）
+[alias "hämta"]
+    command = fetch
+[alias "rätta till"]
+    command = commit --amend
+----
++
+例如，按下面的方式定义一个 Git 别名后，
++
+    $ git config --global alias.last "cat-file commit HEAD"
+    # 等效写法
+    $ git config --global alias.last.command "cat-file commit HEAD"
++
+`git last` 等同于 `git cat-file commit HEAD`。
++
+为避免混淆或干扰脚本，Git 会忽略与现有命令同名的别名，但已弃用的命令除外。参数以空格分隔，支持常见的 shell 引用和转义语法。可以用成对的引号括住空格，也可以用反斜杠转义。
++
+别名展开后的第一个词也可以是传给 `git` 的命令行选项。例如，可以用 `-c` 传入仅对本次调用生效的配置，或用 `-p` 强制分页。定义 `loud-rebase = -c commit.verbose=true rebase` 后，运行 `git loud-rebase` 就等同于运行 `git -c commit.verbose=true rebase`。同理，定义 `ps = -p status` 后，`git ps` 会分页显示 `git status` 默认不分页的输出。
++
+如果别名展开后的内容以感叹号开头，Git 会将其作为 shell 命令执行。例如，定义 `alias.new = !gitk --all --not ORIG_HEAD` 后，调用 `git new` 等同于运行 shell 命令 `gitk --all --not ORIG_HEAD`。请注意：
++
+* shell 命令在仓库的顶层目录中执行，该目录可能与当前目录不同。
+* `GIT_PREFIX` 的值是在原工作目录中运行 `git rev-parse --show-prefix` 得到的结果。参见 linkgit:git-rev-parse[1]。
+* 传给 Git 命令行的额外参数总会作为位置参数传给 shell 命令别名。
+** 如果 shell 别名是包含多条命令的单行脚本（例如管道）、引用了多个参数，或因其他原因无法处理追加到末尾的位置参数，就要特别小心。例如，定义 `alias.cmd = "!echo $1 | grep $2"` 后，运行 `git cmd 1 2` 实际执行的是 'echo $1 | grep $2 1 2'，结果与你预期的不同。
+** 一种简便的办法是在别名中直接定义函数，把脚本操作写在函数里，再将命令行参数传给它。例如，`alias.cmd = "!c() { echo $1 | grep $2 ; }; c"` 就能让上例按预期执行。
+** 设置 `GIT_TRACE=1` 可以帮助你调试别名实际运行的命令。
+[]
+
+`am.keepcr`::
+	设为 true 时，linkgit:git-am[1] 处理 mbox 格式的补丁时会向 linkgit:git-mailsplit[1] 传入 `--keep-cr`。这样，linkgit:git-mailsplit[1] 就会保留以 `\r\n` 结尾的行中的 `\r`。可以在命令行指定 `--no-keep-cr` 来覆盖此设置。
+
+`am.threeWay`::
+	默认情况下，补丁无法直接应用时，linkgit:git-am[1] 会失败。设为 true 后，如果补丁记录了它所适用的数据对象的标识，并且本地有这些对象，linkgit:git-am[1] 就会改为尝试三方合并，相当于在命令行指定 `--3way`。默认为 `false`。
+
+`am.messageId`::
+	使用 linkgit:git-am[1] 时，根据邮件头在提交说明中添加 `Message-ID` 尾注（参见 linkgit:git-interpret-trailers[1]）。另见 `--message-id` 和 `--no-message-id` 选项。
+[]
+
+`apply.ignoreWhitespace`::
+	设为 `change` 时，`git apply` 会忽略空白字符的变化，效果与 `--ignore-space-change` 相同。设为 `no`、`none`、`never` 或 `false` 时，`git apply` 会区分所有空白字符差异。
+ifndef::git-apply[]
+	参见 linkgit:git-apply[1]。
+endif::git-apply[]
+
+`apply.whitespace`::
+	指定 `git apply` 如何处理空白字符，效果与 `--whitespace` 选项相同。
+ifndef::git-apply[]
+	参见 linkgit:git-apply[1]。
+endif::git-apply[]
+[]
+
+attr.tree::
+	指定仓库中用来读取属性的树，取代工作区中的 `.gitattributes` 文件。如果该值无法解析为有效的树对象，则使用空树。如果设置了 `GIT_ATTR_SOURCE` 环境变量或指定了 `--attr-source` 命令行选项，此配置变量不生效。
+[]
+
+NOTE: `bitmapPseudoMerge.*` 下的配置选项均为实验性功能，未来可能变更或完全移除。有关伪合并位图，见 linkgit:gitpacking[7] 的“Pseudo-merge bitmaps”一节。
+
+bitmapPseudoMerge.<name>.pattern::
+	指定用来匹配引用名称的正则表达式。如果引用名称匹配此模式，它所指向的提交又满足下文所述的条件（如 `bitmapPseudoMerge.<name>.sampleRate` 和 `bitmapPseudoMerge.<name>.threshold`），该提交就可能被选入伪合并位图。
++
+该模式是扩展正则表达式。只要指向某个提交的引用中有一个名称匹配此模式，Git 就把该提交划入相应的伪合并组。
++
+在同一伪合并组内，还可按模式中的捕获组进一步划分子组。将各捕获组匹配到的文本用连字符“-”连接起来，就得到子组的标识。
++
+例如，模式为 `refs/tags/` 时，所有满足下述条件的标签都是同一伪合并组的候选项。如果模式为 `refs/remotes/([0-9]+)/tags/`，则按远程仓库编号分组，每个远程仓库的标签各自构成一个伪合并组。
+
+bitmapPseudoMerge.<name>.decay::
+	指定连续各组伪合并位图大小的衰减速率，取值必须非负。它相当于函数 `f(n) = C * n^-k` 中的 `k`，其中 `f(n)` 表示第 `n` 组的大小。
++
+衰减率为 `0` 时，各组大小相同。设为 `1` 时，第 `n` 组的大小是第一组的 `1/n`。衰减率越大，相邻各组缩小得越快。默认值为 `1`。
++
+如果各组大小相同，包含较新提交的组可能不如较早的组常用，因为指向较新提交的引用往往比指向旧提交的引用更新得更频繁。
+
+bitmapPseudoMerge.<name>.sampleRate::
+	指定引用顶端尚无位图的提交中，有多大比例会被选入不稳定伪合并位图。取值必须大于 `0` 且小于或等于 `1`。默认值为 `1`。
+
+bitmapPseudoMerge.<name>.threshold::
+	指定引用顶端尚无位图的提交至少要有多久的历史，才有资格纳入不稳定伪合并位图。默认值为 `1.week.ago`。
+
+bitmapPseudoMerge.<name>.maxMerges::
+	指定最多可以把提交分配到多少个伪合并提交中。
++
+如果伪合并组的模式不含捕获组，所有名称匹配此模式的引用所指向的提交共用同一个上限。若模式含有一个或多个捕获组，则对每种不同的捕获结果分别应用此上限。
++
+例如，捕获模式为 `refs/tags/` 时，所有标签最多分配到 `maxMerges` 个伪合并提交中。如果捕获模式为 `refs/remotes/([0-9]+)/tags/`，则对每个远程仓库的标签分别应用此上限。
++
+必须为非负数。默认值为 64。
+
+bitmapPseudoMerge.<name>.stableThreshold::
+	指定引用顶端的提交至少要有多久的历史，才有资格纳入稳定伪合并位图。即使已有位图覆盖这些提交，它们仍是候选项。默认值为 `1.month.ago`。
++
+将阈值调小（如 1.week.ago）会生成更多稳定组。每组只需生成一次，但这些组日后较容易过时。调高阈值则相反，生成的稳定组较少，但通常更有用。
+
+bitmapPseudoMerge.<name>.stableSize::
+	指定每个稳定伪合并位图包含的提交数。默认值为 `512`。
+[]
+
+blame.blankBoundary::
+	在 linkgit:git-blame[1] 的输出中，将边界提交的提交对象名留空。默认为 false。
+
+blame.coloring::
+	指定 blame 输出的配色方案。可用值为 'repeatedLines'、'highlightRecent'，以及默认值 'none'。
+
+blame.date::
+	指定 linkgit:git-blame[1] 输出日期时使用的格式。未设置时使用 iso 格式。可用值见 linkgit:git-log[1] 对 `--date` 选项的说明。
+
+blame.showEmail::
+	让 linkgit:git-blame[1] 显示作者的电子邮件地址，取代作者姓名。默认为 false。
+
+blame.showRoot::
+	让 linkgit:git-blame[1] 不把根提交视为边界。默认为 false。
+
+blame.ignoreRevsFile::
+	让 linkgit:git-blame[1] 忽略文件中列出的修订，每行一个完整的对象名。空白字符和以 `#` 开头的注释会被忽略。如果工作区根目录中存在 `.git-blame-ignore-revs`（裸仓库中为 `HEAD:.git-blame-ignore-revs`），它会排在忽略修订文件列表的首位。配置中列出的其他文件也会生效，但空条目会清除列表中此前的所有条目。此配置先于命令行选项 `--ignore-revs-file` 处理。
+
+blame.markUnblamableLines::
+	如果某行曾被忽略的修订修改，又无法归到其他提交，则在 linkgit:git-blame[1] 的输出中用 '*' 标记该行。
+
+blame.markIgnoredLines::
+	如果某行曾被忽略的修订修改，但可以归到其他提交，则在 linkgit:git-blame[1] 的输出中用 '?' 标记该行。
+[]
+
+`branch.autoSetupMerge`::
+	告诉 `git branch`、`git switch` 和 `git checkout` 在创建新分支时进行相应设置，使 linkgit:git-pull[1] 能够从起始点分支正确地执行合并。注意，即使未设置该选项，也可以通过 `--track` 和 `--no-track` 选项按分支选择此行为。该选项默认值为 `true`。有效设置为：
+`false`;; 不进行自动设置
+`true`;; 当起始点是远程跟踪分支时自动进行设置
+`always`;; 当起始点是本地分支或远程跟踪分支时自动进行设置
+`inherit`;; 如果起始点具有跟踪配置，则将其复制到新分支
+`simple`;; 仅当起始点是远程跟踪分支且新分支与远程分支同名时才自动进行设置。
+
+`branch.autoSetupRebase`::
+	当使用 `git branch`、`git switch` 或 `git checkout` 创建一个跟踪另一分支的新分支时，该变量告诉 Git 将 pull 配置为使用 rebase 而不是 merge（见 `branch.<name>.rebase`）。有效设置为：
+`never`;; 绝不会自动将 rebase 设为 true。
+`local`;; 对于跟踪其他本地分支的分支，会将 rebase 设为 true。
+`remote`;; 对于跟踪远程跟踪分支的分支，会将 rebase 设为 true。
+`always`;; 对于所有跟踪分支，都会将 rebase 设为 true。
+
++
+关于如何设置一个分支去跟踪另一个分支，详见 `branch.autoSetupMerge`。该选项默认值为 `never`。
+
+`branch.sort`::
+	该变量控制 linkgit:git-branch[1] 显示分支时的排序顺序。若未提供 `--sort=<value>` 选项，则使用此变量的值作为默认值。有效取值可参见 linkgit:git-for-each-ref[1] 的字段名。
+
+`branch.<name>.remote`::
+	当位于分支 _<name>_ 上时，它告诉 `git fetch` 和 `git push` 应从哪个远程获取或向哪个远程推送。用于推送的远程可通过 `remote.pushDefault`（针对所有分支）覆盖；当前分支用于推送的远程还可进一步由 `branch.<name>.pushRemote` 覆盖。如果未配置远程，或者当前不在任何分支上且仓库中定义了多个远程，则 fetch 默认使用 `origin`，push 默认使用 `remote.pushDefault`。另外，`.`（句点）表示当前本地仓库（点仓库），见下文 `branch.<name>.merge` 的最后说明。
+
+`branch.<name>.pushRemote`::
+	当位于分支 _<name>_ 上时，它会在推送时覆盖 `branch.<name>.remote`。它也会在从分支 _<name>_ 推送时覆盖 `remote.pushDefault`。当你从一个地方拉取（例如上游仓库）而向另一个地方推送（例如自己的发布仓库）时，可以使用 `remote.pushDefault` 指定所有分支默认推送到哪个远程，再用此选项为特定分支覆盖该设置。该值可以是已配置的远程名称，也可以是仓库 URL。
+
+`branch.<name>.merge`::
+	与 `branch.<name>.remote` 一起为给定分支定义其上游分支。它告诉 `git fetch`/`git pull`/`git rebase` 应合并哪个分支，也可能影响 `git push`（见 `push.default`）。当位于分支 _<name>_ 上时，它告诉 `git fetch` 哪个默认 refspec 应在 `FETCH_HEAD` 中标记为待合并。该值按 refspec 的远程部分处理，且必须匹配从 `branch.<name>.remote` 指定远程获取到的某个 ref。`git pull`（它会先调用 `git fetch`）会使用该合并信息查找默认要合并的分支。没有此选项时，`git pull` 默认合并获取到的第一个 refspec。指定多个值可得到 octopus merge。若你希望把 `git pull` 设置为从本地仓库中的另一个分支合并到 _<name>_，可以让 `branch.<name>.merge` 指向所需分支，并将 `branch.<name>.remote` 设为相对路径 `.`（句点）。
+
+`branch.<name>.mergeOptions`::
+	为合并到分支 _<name>_ 设置默认选项。语法和支持的选项与 linkgit:git-merge[1] 相同，但当前不支持包含空白字符的选项值。
+
+`branch.<name>.rebase`::
+	为 true 时，在执行 `git pull` 时会将分支 _<name>_ rebase 到已获取分支之上，而不是从默认远程合并默认分支。若要进行非分支特定设置，参见 `pull.rebase`。
++
+当值为 `merges`（或简写为 `m`）时，会向 `git rebase` 传递 `--rebase-merges` 选项，从而将本地合并提交也包含在 rebase 中（详见 linkgit:git-rebase[1]）。
++
+当值为 `interactive`（或简写为 `i`）时，rebase 将以交互模式运行。
++
+*注意*：这可能是一个危险操作；除非你理解其影响，否则不要使用（详见 linkgit:git-rebase[1]）。
+
+`branch.<name>.description`::
+	分支描述，可用 `git branch --edit-description` 编辑。分支描述会自动添加到 `format-patch` 的封面信或 `request-pull` 的摘要中。
+
+`branch.<name>.deleteMerged`::
+	设为 `false` 时，`git branch --delete-merged` 会保留分支 _<名称>_。如果某个主题分支的第一轮工作已合入上游，而你还打算继续在其上开发，就可以使用此设置。默认为 true。显式执行 `git branch -d` 删除分支不受影响。
+[]
+
+browser.<工具>.cmd::
+	指定启动该浏览器的命令。shell 执行此命令时会将 URL 作为参数传入。（参见 linkgit:git-web{litdd}browse[1]。）
+
+browser.<工具>.path::
+	覆盖指定工具的路径。此工具可用于浏览 HTML 帮助（见 linkgit:git-help[1] 的 `-w` 选项），也可用于在 gitweb 中浏览正在使用的仓库（见 linkgit:git-instaweb[1]）。
+[]
+
+bundle.*::
+	可在通过 `git clone --bundle-uri` 选项找到的捆绑包列表文件中使用 `bundle.*` 配置项。目前这些配置项写在仓库配置文件中不会生效，将来这一点可能改变。详见 link:/docs/bundle-uri/zh_HANS-CN[捆绑包 URI 设计文档]。
+
+bundle.version::
+	此整数声明捆绑包列表所用的格式版本。目前只接受 `1`。
+
+bundle.mode::
+	此字符串必须为 `all` 或 `any`。前者表示需要解开所有公布的捆绑包才能获得完整内容（`all`），后者表示从所列 URI 中任取一个就足够（`any`）。
+
+bundle.heuristic::
+	如果存在这个字符串配置项，说明此捆绑包列表适合配合增量 `git fetch` 使用。它表明各捆绑包还有其他配置项，可帮助客户端判断需要下载哪些捆绑包。目前唯一支持的值是 `creationToken`。
+
+bundle.<id>.*::
+	`bundle.<id>.*` 下的配置项共同描述捆绑包列表中的一个条目，以 `<标识>` 为标识。
+
+bundle.<id>.uri::
+	此字符串指定 Git 可通过哪个 URI 获取 `<标识>` 标识的条目的内容。该 URI 可以指向捆绑包文件，也可以指向另一个捆绑包列表。
+[]
+
+`checkout.defaultRemote`::
+	当你运行 `git checkout <something>` 或 `git switch <something>`，且只有一个远程时，它可能会隐式回退为检出并跟踪例如 `origin/<something>`。但一旦存在多个都带有 _<something>_ 引用的远程，这种做法就不再有效。该设置允许指定一个首选远程名称，在发生歧义时始终优先选择它。典型用法是将其设为 `origin`。
++
+当前，linkgit:git-switch[1] 和 linkgit:git-checkout[1] 会在 `git checkout <something>` 或 `git switch <something>` 需要检出另一个远程上的 _<something>_ 分支时使用该设置；linkgit:git-worktree[1] 也会在 `git worktree add` 引用远程分支时使用它。将来其他类似 checkout 的命令或功能也可能会使用此设置。
+
+`checkout.guess`::
+	为 `git checkout` 和 `git switch` 中的 `--guess` 或 `--no-guess` 选项提供默认值。参见 linkgit:git-switch[1] 和 linkgit:git-checkout[1]。
+
+`checkout.workers`::
+	更新工作区时所使用的并行 worker 数量。默认值为 1，即顺序执行。如果设为小于 1 的值，Git 将使用与可用逻辑核心数相同的 worker 数量。该设置与 `checkout.thresholdForParallelism` 会影响所有执行 checkout 的命令，例如 checkout、clone、reset、sparse-checkout 等。
++
+NOTE: 并行 checkout 通常能为位于 SSD 或 NFS 上的仓库带来更好的性能。对于位于机械磁盘上的仓库和/或核心数较少的机器，默认的顺序 checkout 往往表现更好。仓库的大小和压缩级别也可能影响并行版本的性能。
+
+`checkout.thresholdForParallelism`::
+	当对少量文件执行并行 checkout 时，创建子进程和进程间通信的成本可能会超过并行化带来的收益。该设置允许你定义应尝试并行 checkout 的最小文件数。默认值为 100。
+[]
+
+clean.requireForce::
+	布尔值。设为 true 时，只有给出 -f，git-clean 才会删除文件。默认为 true。
+[]
+
+`clone.defaultRemoteName`::
+	克隆仓库时创建的远程仓库的名称。默认为 `origin`。
+ifdef::git-clone[]
+	可在命令行传入 `--origin` 参数
+	覆盖该配置。
+endif::[]
+ifndef::git-clone[]
+	它可以通过向 linkgit:git-clone[1] 
+	传递 `--origin` 命令行选项来覆盖。
+endif::[]
+
+`clone.rejectShallow`::
+	如果是浅层仓库，则拒绝克隆；可以通过在命令行中传递 `--reject-shallow` 选项来重写。
+ifndef::git-clone[]
+	参见 linkgit:git-clone[1].
+endif::[]
+
+`clone.filterSubmodules`::
+	如果提供了部分克隆过滤器（参见 linkgit:git-rev-list[1] 中的 `--filter` 选项），并且如果使用了 `--recurse-submodules` 选项，也会将过滤器应用于子模块。
+[]
+
+color.advice::
+	控制提示信息是否使用颜色（例如推送失败时的提示，列表见 `advice.*`）。设为 `always` 时始终使用颜色，设为 `false` 或 `never` 时禁用颜色，设为 `auto` 或 `true` 时仅在标准错误输出到终端时使用颜色。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.advice.hint::
+	自定义提示信息的颜色。
+
+color.blame.highlightRecent::
+	指定 `git blame --color-by-age` 按每行引入时间显示标注时使用的颜色。
++
+设置值中交替列出颜色和日期，以逗号分隔，首尾均为颜色，日期从早到晚排列。Git 按顺序找到第一个不早于该行引入时间的日期，用该日期前面的颜色显示这一行的元数据。如果该行的引入时间晚于所有日期，就使用最后一种颜色。
++
+也可以使用相对时间。例如，`2.weeks.ago` 可用于指定两周以前引入的行。
++
+默认为 `blue,12 month ago,white,1 month ago,red`。一年以前引入的行显示为蓝色，一个月至一年之间的显示为白色，最近一个月引入的显示为红色。
+
+color.blame.repeatedLines::
+	如果某行与上一行来自同一提交，`git blame --color-lines` 会用指定颜色显示该行的标注。默认为青色。
+
+color.branch::
+	控制 linkgit:git-branch[1] 的输出是否使用颜色。设为 `always` 时始终使用，设为 `false` 或 `never` 时禁用，设为 `auto` 或 `true` 时仅在输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.branch.<slot>::
+	自定义分支的显示颜色。`<位置>` 可以是 `current`（当前分支）、`local`（本地分支）、`remote`（refs/remotes/ 下的远程跟踪分支）、`upstream`（所跟踪的上游分支）或 `plain`（其他引用）。
+
+color.diff::
+	控制是否使用 ANSI 转义序列给补丁着色。设为 `always` 时，linkgit:git-diff[1]、linkgit:git-log[1] 和 linkgit:git-show[1] 始终以彩色显示补丁。设为 `true` 或 `auto` 时，仅在输出到终端时使用颜色。未设置时使用 `color.ui` 的值（默认为 `auto`）。
++
+此设置不影响 linkgit:git-format-patch[1] 或 'git-diff-{asterisk}' 系列底层命令。可在命令行用 `--color[=<时机>]` 选项覆盖。
+
+color.diff.<slot>::
+	自定义差异输出的颜色。`<位置>` 指定颜色应用到补丁的哪个部分，可取 `context`（上下文，旧称 `plain`）、`meta`（元信息）、`frag`（差异块头）、'func'（块头中的函数名）、`old`（删除的行）、`new`（新增的行）、`commit`（提交头）、`whitespace`（突出显示空白错误）、`oldMoved`（移动前删除的行）、`newMoved`（移动后新增的行）、`oldMovedDimmed`、`oldMovedAlternative`、`oldMovedAlternativeDimmed`、`newMovedDimmed`、`newMovedAlternative`、`newMovedAlternativeDimmed`（详见 linkgit:git-diff[1] 中 '--color-moved' 的 '<mode>' 设置），以及 `contextDimmed`、`oldDimmed`、`newDimmed`、`contextBold`、`oldBold` 和 `newBold`（详见 linkgit:git-range-diff[1]）。
+
+color.decorate.<slot>::
+	自定义 'git log --decorate' 输出的颜色。`<位置>` 可取 `branch`、`remoteBranch`、`tag`、`stash` 或 `HEAD`，分别对应本地分支、远程跟踪分支、标签、贮藏和 HEAD。`grafted` 用于嫁接的提交。
+
+color.grep::
+	设为 `always` 时始终突出显示匹配项，设为 `false` 或 `never` 时禁用，设为 `true` 或 `auto` 时仅在输出到终端时使用颜色。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.grep.<slot>::
+	自定义 grep 输出的颜色。`<位置>` 指定一行中要着色的部分，可取以下值
++
+--
+`context`;;
+	上下文行中未匹配的文本（使用 `-A`、`-B` 或 `-C` 时）
+`filename`;;
+	文件名前缀（未使用 `-h` 时）
+`function`;;
+	函数名行（使用 `-p` 时）
+`lineNumber`;;
+	行号前缀（使用 `-n` 时）
+`column`;;
+	列号前缀（使用 `--column` 时）
+`match`;;
+	匹配的文本（相当于同时设置 `matchContext` 和 `matchSelected`）
+`matchContext`;;
+	上下文行中匹配的文本
+`matchSelected`;;
+	选中行里匹配的文本。也用于自定义 linkgit:git-log[1] 的 `--grep`、`--author` 和 `--committer` 的显示颜色。
+`selected`;;
+	选中行里未匹配的文本。也用于自定义 linkgit:git-log[1] 的 `--grep`、`--author` 和 `--committer` 的显示颜色。
+`separator`;;
+	一行内各字段间的分隔符（`:`、`-` 和 `=`）以及差异块之间的分隔符（`--`）
+--
+
+color.interactive::
+	设为 `always` 时，交互式提示和显示（如“git-add --interactive”和“git-clean --interactive”）始终使用颜色。设为 false 或 `never` 时禁用，设为 `true` 或 `auto` 时仅在输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.interactive.<slot>::
+	自定义 'git add --interactive' 和 'git clean --interactive' 输出的颜色。`<位置>` 可取 `prompt`、`header`、`help` 或 `error`，分别对应交互命令通常输出的提示、标题、帮助和错误。
+
+color.pager::
+	控制 `auto` 颜色模式是否为传给分页器的输出着色。默认为 true。如果分页器无法识别 ANSI 颜色代码，请设为 false。
+
+color.push::
+	控制推送错误信息是否使用颜色。设为 `always` 时始终使用，设为 `false` 或 `never` 时禁用，设为 `auto` 或 `true` 时仅在标准错误输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.push.error::
+	自定义推送错误信息的颜色。
+
+color.remote::
+	控制是否突出显示行首关键字。按不区分大小写的方式匹配“error”、“warning”、“hint”和“success”。可设为 `always`、`false`（或 `never`）、`auto`（或 `true`）。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.remote.<slot>::
+	自定义各远程关键字的颜色。`<位置>` 可取 `hint`、`warning`、`success` 或 `error`，分别匹配同名关键字。
+
+color.showBranch::
+	控制 linkgit:git-show-branch[1] 的输出是否使用颜色。设为 `always` 时始终使用，设为 `false` 或 `never` 时禁用，设为 `auto` 或 `true` 时仅在输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.status::
+	控制 linkgit:git-status[1] 的输出是否使用颜色。设为 `always` 时始终使用，设为 `false` 或 `never` 时禁用，设为 `auto` 或 `true` 时仅在输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.status.<slot>::
+	自定义状态输出的颜色。`<位置>` 可取 `header`（状态信息的标题）、`added` 或 `updated`（已暂存但尚未提交的文件）、`changed`（有修改尚未加入索引的文件）、`untracked`（Git 未跟踪的文件）、`branch`（当前分支）、`nobranch`（“无分支”警告，默认为红色）、`localBranch` 或 `remoteBranch`（短格式状态显示分支和跟踪信息时的本地或远程分支名）或 `unmerged`（含有未合并更改的文件）。
+
+color.transport::
+	控制推送被拒绝时是否使用颜色。设为 `always` 时始终使用，设为 `false` 或 `never` 时禁用，设为 `auto` 或 `true` 时仅在标准错误输出到终端时使用。未设置时使用 `color.ui` 的值（默认为 `auto`）。
+
+color.transport.rejected::
+	自定义推送被拒绝时的颜色。
+
+color.ui::
+	此变量为 `color.diff`、`color.grep` 等控制各类命令颜色的变量提供默认值。随着更多命令支持为 `--color` 配置默认值，此变量的适用范围也会扩大。设为 `false` 或 `never`，Git 命令只有通过其他配置或 `--color` 显式启用时才会使用颜色。设为 `always`，所有供人阅读的输出都使用颜色。设为 `true` 或 `auto` 时，这些输出仅在写入终端时使用颜色，这是自 Git 1.8.4 起的默认行为。
+[]
+
+column.ui::
+	指定支持分列的命令是否按列输出。此变量由一组用空格或逗号分隔的选项组成：
++
+以下选项控制何时分列（默认为 'never'）：
++
+--
+`always`;;
+	始终分列显示
+`never`;;
+	不分列显示
+`auto`;;
+	仅在输出到终端时分列显示
+--
++
+以下选项控制布局（默认为 'column'）。如果未指定 'always'、'never' 或 'auto'，指定任一布局就隐含 'always'。
++
+--
+`column`;;
+	先填满一列，再填下一列
+`row`;;
+	先填满一行，再填下一行
+`plain`;;
+	只显示一列
+--
++
+以下选项可与布局选项组合使用（默认为 'nodense'）：
++
+--
+`dense`;;
+	允许各列宽度不同，以充分利用空间
+`nodense`;;
+	所有列使用相同宽度
+--
+
+column.branch::
+	指定 `git branch` 是否分列显示分支列表。详见 `column.ui`。
+
+column.clean::
+	指定 `git clean -i` 列出项目时的布局。该命令始终分列显示文件和目录。详见 `column.ui`。
+
+column.status::
+	指定 `git status` 是否分列显示未跟踪的文件。详见 `column.ui`。
+
+column.tag::
+	指定 `git tag` 是否分列显示标签列表。详见 `column.ui`。
+[]
+
+ifdef::git-commit[]
+:see-git-commit:
+endif::git-commit[]
+ifndef::git-commit[]
+:see-git-commit: See linkgit:git-commit[1] for details.
+endif::git-commit[]
+`commit.cleanup`::
+	此设置会覆盖 `git commit` 中 `--cleanup` 选项的默认值。{see-git-commit} 当你总是希望在日志消息中保留以注释字符（`core.commentChar`，默认值为 `#`）开头的行时，更改默认值会很有用；此时你可以执行 `git config commit.cleanup whitespace`（注意，如果这样做，你必须自行删除提交日志模板中以该注释字符开头的帮助行）。
+
+`commit.gpgSign`::
+	布尔值，用于指定是否对所有提交进行 GPG 签名。在进行变基等操作时使用该选项可能会导致大量提交被签名。使用代理可以避免多次键入 GPG 密码。
+
+`commit.status`::
+	一个布尔值，用于在使用编辑器准备提交信息时启用或禁用在提交消息模板中包含状态信息。默认值为 `true`。
+
+`commit.template`::
+	指定要用作新提交信息模板的文件路径名。
+
+`commit.verbose`::
+	一个布尔值或 int 值，用于指定 `git commit` 的详细程度。{see-git-commit}
+[]
+
+commitGraph.generationVersion::
+	指定读写提交图文件时所用的世代数版本。若指定版本 1，则不读写校正后的提交日期。默认为 2。
+
+commitGraph.maxNewFilters::
+	为 `git commit-graph write` 的 `--max-new-filters` 选项指定默认值（参见 linkgit:git-commit-graph[1]）。
+
+commitGraph.changedPaths::
+	设为 true 时，`git commit-graph write` 默认计算并写入记录变更路径的布隆过滤器，相当于传入 `--changed-paths`。设为 false 或未设置时，只有当前提交图文件已经含有这些过滤器，`git commit-graph write` 才会写入它们。这与 `git commit-graph write` 不带 `--[no-]changed-paths` 选项时的默认行为一致。要重写提交图文件并去掉所有过滤器，请使用 `--no-changed-paths`。命令行选项 `--[no-]changed-paths` 始终优先于此配置。默认未设置。
+
+commitGraph.readChangedPaths::
+	已弃用。true 相当于 commitGraph.changedPathsVersion=-1，false 相当于 commitGraph.changedPathsVersion=0。如果另行设置了 commitGraph.changedPathsVersion，则以该值为准。
+
+commitGraph.changedPathsVersion::
+	指定 Git 读写的变更路径布隆过滤器版本。可取 -1、0、1 或 2。旧版 Git 可能无法识别大于 1 的版本，在不同版本的 Git 共用仓库时请留意。
++
+默认为 -1。
++
+设为 -1 时，Git 沿用仓库中变更路径布隆过滤器的版本。如果仓库中没有过滤器，则使用版本 1。
++
+设为 0 时，Git 不读取布隆过滤器，但在明确要求写入时会写入版本 1 的过滤器。
++
+设为 1 时，Git 仅读取版本 1 的布隆过滤器，并写入版本 1。
++
+设为 2 时，Git 仅读取版本 2 的布隆过滤器，并写入版本 2。
++
+详见 linkgit:git-commit-graph[1]。
+[]
+
+completion.commands::
+	此变量仅由 git-completion.bash 使用，用于调整支持补全的命令列表。默认只补全面向用户的高层命令和少数其他命令。可以在这里添加更多命令，以空格分隔。在命令前加上 '-' 可将其从现有列表中移除。
+[]
+
+core.fileMode::
+	控制 Git 是否考虑工作区中文件的可执行位。
++
+某些文件系统在检出可执行文件时会丢失可执行位，也可能给不可执行的文件设置可执行位。linkgit:git-clone[1] 和 linkgit:git-init[1] 会探测文件系统能否正确处理可执行位，并据此自动设置此变量。
++
+创建仓库时，所在文件系统可能正确处理文件模式，因此该变量设为了 'true'。后来也许会通过丢失文件模式的环境访问仓库，例如通过 CIFS 挂载导出的 ext4 文件系统，或使用 Git for Windows 或 Eclipse 访问由 Cygwin 创建的仓库。这时可能需要将此变量设为 'false'。见 linkgit:git-update-index[1]。
++
+如果配置文件未指定 core.filemode，则默认为 true。
+
+core.hideDotFiles::
+	仅适用于 Windows。设为 true 时，新建的以点开头的文件和目录都设为隐藏。设为 'dotGitOnly' 时，只隐藏 `.git/` 目录。默认为 'dotGitOnly'。
+
+core.ignoreCase::
+	此内部变量启用一组兼容措施，使 Git 能在不区分大小写的文件系统（如 APFS、HFS+、FAT、NTFS）上正常工作。例如，Git 预期看到“Makefile”，而列目录时得到“makefile”，就会将两者视为同一个文件，并继续以“Makefile”记录。
++
+默认为 false。创建仓库时，linkgit:git-clone[1] 或 linkgit:git-init[1] 会探测文件系统，并在适当时将 core.ignoreCase 设为 true。
++
+Git 依赖此变量与操作系统和文件系统的实际行为相符。修改其值可能导致意外行为。
+
+core.precomposeUnicode::
+	此选项仅供 macOS 版 Git 使用。设为 core.precomposeUnicode=true 时，Git 会将 macOS 分解的 Unicode 文件名重新组合。这便于在 macOS 与 Linux 或 Windows 之间共享仓库（Windows 端需要 Git for Windows 1.7.10 或更高版本，或 Cygwin 1.7 下的 Git）。设为 false 时，Git 原样处理文件名，与旧版 Git 兼容。
+
+core.protectHFS::
+	设为 true 时，禁止检出在 HFS+ 文件系统上与 `.git` 等价的路径。在 macOS 上默认为 `true`，其他平台默认为 `false`。
+
+core.protectNTFS::
+	设为 true 时，禁止检出会在 NTFS 上引发问题的路径，例如与 8.3 格式的短文件名冲突的路径。在 Windows 上默认为 `true`，其他平台默认为 `false`。
+
+core.fsmonitor::
+	设为 true 时，为此工作目录启用内置文件系统监视守护进程（linkgit:git-fsmonitor{litdd}daemon[1]）。
++
+与基于钩子的文件系统监视器一样，内置监视器可以加快包含大量文件的工作目录中需要刷新 Git 索引的命令（如 `git status`）。使用内置监视器无需另行安装或维护第三方工具。
++
+内置文件系统监视器目前仅支持少数平台，包括 Windows 和 macOS。
++
+也可以将此变量设为“fsmonitor”钩子命令的路径。
++
+此钩子列出自指定日期和时间以来可能发生变化的文件。Git 据此跳过对未更改文件的不必要扫描，从而加快操作。
++
+见 linkgit:githooks[5] 的“fsmonitor-watchman”一节。
++
+如果同时使用多个版本的 Git（例如命令行和 IDE 各用一个版本），请留意：`core.fsmonitor` 原本只接受钩子路径，后来才支持布尔值。Git 2.35.1 及更早版本会把“true”和“false”当作要执行的钩子路径。Git 2.26 至 2.35.1 默认使用钩子协议 V2，失败时退回到完整扫描。早于 2.26 的版本默认使用协议 V1，会直接认定没有变更，跳过扫描，状态命令因此可能漏报。建议先升级所有共用仓库的 Git 版本，再启用内置监视器。
+
+core.fsmonitorHookVersion::
+	指定调用“fsmonitor”钩子时使用的协议版本。
++
+目前有版本 1 和 2。未设置时先试版本 2，失败后再试版本 1。版本 1 以时间戳为输入，判断此后哪些文件发生了变化，但 Watchman 等监视器根据时间戳判断时存在竞态条件。版本 2 改用不透明字符串，监视器可以返回供下次识别变更的标记，避免这种竞态。
+
+core.trustctime::
+	设为 false 时，忽略索引与工作区之间的 ctime 差异。当 Git 以外的程序（如文件系统遍历工具或某些备份系统）经常更改 inode 状态变更时间时，此设置很有用。见 linkgit:git-update-index[1]。默认为 true。
+
+core.useNanosec::
+	设为 true 时，比较索引与工作区的 ctime 和 mtime 时使用纳秒精度（前提是 Git 在编译时启用了对该选项的支持）。此做法在某些平台上不安全，见 link:/docs/racy-git/zh_HANS-CN[Racy Git]。默认为 false。
+
+core.splitIndex::
+	设为 true 时，启用拆分索引功能。见 linkgit:git-update-index[1]。默认为 false。
+
+core.untrackedCache::
+	控制索引中的未跟踪文件缓存。未设置或设为 `keep` 时保持现状，设为 `true` 时自动添加缓存，设为 `false` 时自动移除缓存。设为 `true` 前，应先确认系统的 mtime 工作正常。见 linkgit:git-update-index[1]。默认为 `keep`，除非已启用 `feature.manyFiles`，此时默认为 `true`。
+
+core.checkStat::
+	未设置或设为 `default` 时，Git 会比较 stat 结构的多个字段，判断文件自上次检查以来是否有更改。设为 `minimal` 时，只比较文件大小和 mtime 的整秒部分。文件的 UID 和 GID、inode 编号及设备编号（若编译时启用了该项）都不参与比较。即使启用了 `core.trustCtime`，也不比较 ctime。
++
+某些 Git 实现（如 JGit）不会为部分字段写入可用值。`minimal` 模式忽略这些字段，有助于不同实现同时使用同一仓库。
+
+core.quotePath::
+	输出路径的命令（如 'ls-files'、'diff'）遇到“不寻常”的字符时，会用双引号括起整个路径，并按 C 语言的规则用反斜杠转义这些字符。例如，`\t` 表示制表符，`\n` 表示换行符，`\\` 表示反斜杠。值为 0x80 及以上的字节会用八进制转义，例如 UTF-8 编码的微符号（µ）写作 `\302\265`。设为 false 时，0x80 及以上的字节不再视为“不寻常”。双引号、反斜杠和控制字符始终会被转义，普通空格无需转义。许多命令都可以用 `-z` 原样输出路径。默认为 true。
+
+core.eol::
+	指定标记为文本的文件在工作目录中使用的行尾格式。这包括设置了 `text` 属性的文件，以及设置了 `text=auto` 且 Git 判定其内容为文本的文件。可取 'lf'、'crlf' 或 'native'（平台原生格式）。默认为 `native`。行尾转换详见 linkgit:gitattributes[5]。若 `core.autocrlf` 设为 `true` 或 `input`，此配置不起作用。
+
+core.safecrlf::
+	设为 true 时，Git 在启用行尾转换的情况下会检查 `CRLF` 转换是否可逆。Git 检查命令直接或间接对工作区中文件造成的更改。例如，提交文件再将其检出，应该能还原工作区中的原文件。如果按当前 `core.autocrlf` 的设置无法还原，Git 就会拒绝该文件。设为“warn”时，Git 只对不可逆的转换发出警告，并继续操作。
++
+转换 CRLF 时有小概率损坏数据。启用转换后，Git 会在提交时将 CRLF 规范化为 LF。如果工作区使用 CRLF，检出时还会将 LF 转为 CRLF。如果文件在提交前混用了 LF 和 CRLF，Git 就无法还原每一行原先的行尾。对文本文件来说，统一行尾正是预期的结果，仓库里只保留 LF。但如果二进制文件被误判为文本，转换就可能损坏数据。
++
+如果及早发现这种损坏，可以在 .gitattributes 中显式指定转换类型来修复。刚提交时，工作区中的原文件仍然完好。显式告诉 Git 这是二进制文件，Git 就会按二进制文件处理。
++
+混用行尾的文本文件得到规范化，与二进制文件因转换而损坏，这两种情况无法自动区分。两者都会不可逆地去掉 CRLF 中的回车。在文本文件中，CRLF 是行尾，转换符合预期。在二进制文件中，转换会破坏数据。
++
+此检查只保证在 `core.eol` 和 `core.autocrlf` 保持当前设置时，检出能够还原原文件。例如，使用 `LF` 行尾的文件在 `core.eol=lf` 下会被接受，之后若按 `core.eol=crlf` 检出，行尾就会变成 `CRLF`，尽管原文件使用的是 `LF`。两个工作区中的行尾各自保持一致，或者全是 `LF`，或者全是 `CRLF`。若文件混用了不同的行尾，`core.safecrlf` 就会报告。
+
+core.autocrlf::
+	设为“true”相当于将所有文件的 `text` 属性设为“auto”，并将 core.eol 设为“crlf”。如果需要工作目录使用 `CRLF` 行尾而仓库使用 LF 行尾，请设为 true。设为 'input' 则不进行输出转换。
+
+core.checkRoundtripEncoding::
+	用逗号或空白分隔的编码列表。在 `working-tree-encoding` 属性中使用这些编码时，Git 会检查与 UTF-8 之间的往返转换（见 linkgit:gitattributes[5]）。默认为 `SHIFT-JIS`。
+
+core.symlinks::
+	设为 false 时，符号链接会检出为保存链接目标文本的小型普通文件。linkgit:git-update-index[1] 和 linkgit:git-add[1] 仍保留原先记录的符号链接类型。适用于 FAT 等不支持符号链接的文件系统。
++
+默认为 true。创建仓库时，linkgit:git-clone[1] 或 linkgit:git-init[1] 会探测文件系统，并在适当时将 core.symlinks 设为 false。
+
+core.gitProxy::
+	使用 Git 协议获取数据时，可以执行代理命令来代替与远程服务器的直接连接。调用形式为 'command host port'。如果值为“COMMAND for DOMAIN”，则仅对主机名以该域名字符串结尾的主机使用该命令。此变量可设置多次，按顺序采用第一个匹配项。
++
+环境变量 `GIT_PROXY_COMMAND` 可以覆盖此设置。它对所有主机生效，不对“for”作特殊处理。
++
+特殊字符串 `none` 表示匹配指定域名模式时不使用代理。例如，可以让防火墙内的服务器直连，外部域名则默认使用同一代理。
+
+core.sshCommand::
+	设置此变量后，`git fetch` 和 `git push` 连接远程系统时会执行指定命令来代替 `ssh`。其格式与环境变量 `GIT_SSH_COMMAND` 相同，环境变量优先。
+
+core.ignoreStat::
+	设为 true 时，如果 Git 已将某个跟踪文件在索引和工作区中更新为相同内容，就为它设置“assume-unchanged”位，以免调用 lstat() 检查文件是否有变更。
++
+如果使用其他程序修改了这些文件，必须显式暂存更改（见 linkgit:git-update-index[1] 的“示例”一节）。Git 通常不会自行发现这些更改。
++
+适用于 lstat() 调用很慢的系统，例如使用 CIFS 的 Microsoft Windows 环境。
++
+默认为 false。
+
+core.preferSymlinkRefs::
+	使用符号链接保存 HEAD 等符号引用，而不用默认的“symref”文本格式。某些旧脚本要求 HEAD 是符号链接，此选项可用于兼容它们。
++
+此配置已弃用，将在 Git 3.0 中移除。届时符号引用将始终写为文本格式的 symref。
+
+core.alternateRefsCommand::
+	向对方通告备用对象库中可用的历史顶端时，Git 会通过 shell 执行指定命令，代替 linkgit:git-for-each-ref[1]。命令的第一个参数是一个绝对路径，指向提供备用对象的仓库的 Git 目录。输出格式与 `git for-each-ref --format='%(objectname)'` 相同，每行只含一个十六进制对象 ID。
++
+通常不能将 `git for-each-ref` 直接作为配置值，因为它不接受仓库路径作为参数。可以用 shell 脚本包装上述命令。
+
+core.alternateRefsPrefixes::
+	列出备用对象库中的引用时，只列出以指定前缀开头的引用。前缀的匹配方式与作为参数传给 linkgit:git-for-each-ref[1] 时相同。多个前缀用空白分隔。如果设置了 `core.alternateRefsCommand`，`core.alternateRefsPrefixes` 就不起作用。
+
+core.bare::
+	设为 true 时，将此仓库视为没有工作目录的裸仓库。此时需要工作目录的命令（如 linkgit:git-add[1] 或 linkgit:git-merge[1]）不可用。
++
+创建仓库时，linkgit:git-clone[1] 或 linkgit:git-init[1] 会自动推断此设置。默认将路径以“/.git”结尾的仓库视为非裸仓库（bare = false），将其他仓库视为裸仓库（bare
+= true）。
+
+core.worktree::
+	设置工作区根目录的路径。如果设置了环境变量 `GIT_COMMON_DIR`，Git 在确定工作区根目录时会忽略 core.worktree。环境变量 `GIT_WORK_TREE` 和命令行选项 `--work-tree` 可以覆盖此设置。值可以是绝对路径，也可以相对于 .git 目录，后者由 --git-dir 或 GIT_DIR 指定，或由 Git 自动发现。如果指定了 --git-dir 或 GIT_DIR，但未指定 --work-tree、GIT_WORK_TREE 和 core.worktree 中的任何一项，Git 会把当前工作目录当作工作区的顶层目录。
++
+即使在某个目录的“.git”子目录中的配置文件里将此变量指向其他位置，Git 仍会遵循该设置。例如，“/path/to/.git/config”将 core.worktree 设为“/different/path”，在“/path/to”运行 Git 命令时仍将以“/different/path”为工作区根目录。这通常是配置错误，容易令人困惑，但也有意为之的情况，例如要把同一索引的只读快照放在仓库通常使用的工作区之外。
+
+core.lockfilePid::
+	设为 true 时，Git 会在锁文件旁创建 PID 文件。获取锁失败且 PID 文件存在时，Git 可以提供持锁进程的诊断信息，包括该进程是否仍在运行。默认为 `false`。
++
+PID 文件名在锁文件的 `.lock` 后缀前插入 `~pid`。例如，锁文件为 `index.lock` 时，PID 文件为 `index~pid.lock`。文件内只有一行，格式为 `pid <值>`，以换行符结尾。
+
+core.logAllRefUpdates::
+	启用引用日志。更新引用 `<ref>` 时，如果它已有日志，Git 就会记录更新前后的对象 ID、日期、时间和更新原因。使用文件引用后端时，这些记录会追加到 `$GIT_DIR/logs/<ref>`。设为 `true` 时，Git 会为缺少日志的分支（`refs/heads/` 下）、远程引用（`refs/remotes/` 下）、注解引用（`refs/notes/` 下）和符号引用 `HEAD` 自动创建日志，文件引用后端会为此创建 `$GIT_DIR/logs/<ref>`。设为 `always` 时，Git 会为任何缺少日志的引用自动创建日志，包括 `ORIG_HEAD` 等根引用。
++
+可以用这些信息查出某分支在“两天前”的顶端是哪次提交。
++
+在有工作目录的仓库中默认为 true，在裸仓库中默认为 false。
+
+core.repositoryFormatVersion::
+	标识仓库格式和布局版本的内部变量。见 linkgit:gitrepository-layout[5]。
+
+core.sharedRepository::
+	设为 'group'（或 'true'）时，同组用户可以共享仓库，所有文件和对象均可由组成员写入。设为 'all'（或 'world'、'everybody'）时，除允许组内共享外，也允许其他所有用户读取。设为 'umask'（或 'false'）时，按 umask(2) 决定权限。设为八进制数 '0xxx' 时，仓库文件使用该权限，完全覆盖用户的 umask。其他选项只覆盖相关权限位。例如，'0660' 允许所有者和组成员读写，禁止其他用户访问（通常相当于 'group'，但 umask 为 '0022' 等情况除外）。'0640' 允许组成员读取，但禁止其写入。见 linkgit:git-init[1]。默认为 false。
+
+core.warnAmbiguousRefs::
+	设为 true 时，如果给定的引用名称有歧义，可能匹配仓库中的多个引用，Git 会发出警告。默认为 true。
+
+core.compression::
+	默认压缩级别，是 -1 至 9 的整数。-1 表示 zlib 默认值，0 表示不压缩，1 至 9 在速度与大小之间取舍，9 最慢。设置后即作为 `core.looseCompression` 和 `pack.compression` 等压缩变量的默认值。
+
+core.looseCompression::
+	指定未收入包文件的对象的压缩级别，取 -1 至 9 的整数。-1 表示 zlib 默认值，0 表示不压缩，1 至 9 在速度与大小之间取舍，9 最慢。未设置时使用 core.compression。如果该项也未设置，则使用 1（最快）。
+
+core.packedGitWindowSize::
+	一次映射操作从包文件映射到内存的字节数。较大的窗口有助于更快地处理少数几个大包文件。较小的窗口会增加调用操作系统内存管理器的次数，通常会降低性能，但在访问大量大包文件时反而可能更快。
++
+若编译时设置了 NO_MMAP，默认为 1 MiB。否则在 32 位平台上为 32 MiB，在 64 位平台上为 1 GiB。此默认值适用于大多数用户和操作系统，通常无需调整。
++
+支持常见的单位后缀 'k'、'm' 和 'g'。
+
+core.packedGitLimit::
+	允许从各包文件同时映射到内存的最大字节数。如果某个操作需要同时访问更多数据，Git 会解除已有区域的映射，回收进程的虚拟地址空间。
++
+在 32 位平台上默认为 256 MiB，在 64 位平台上为 32 TiB（实际上几乎没有限制）。除规模特别大的项目外，通常无需调整。
++
+支持常见的单位后缀 'k'、'm' 和 'g'。
+
+core.deltaBaseCacheLimit::
+	每个线程为缓存基对象预留的最大字节数。多个以差异形式存储的对象可能引用同一基对象。缓存完整解压后的基对象，可以避免反复从包中取出并解压常用的基对象。
++
+所有平台均默认为 96 MiB。除规模特别大的项目外，通常无需调整。
++
+支持常见的单位后缀 'k'、'm' 和 'g'。
+
+core.bigFileThreshold::
+	将多大的文件视为“大文件”。如下所述，此阈值影响多个 Git 命令的行为以及文件在仓库中的存储方式。默认为 512 MiB，支持单位后缀 'k'、'm' 和 'g'。
++
+超过此阈值的文件将按以下方式处理：
++
+* 使用 deflate 压缩后存入包文件，不尝试差异压缩。
++
+默认阈值主要针对这种用法：在大多数项目中，源代码和其他文本文件会进行差异压缩，而较大的二进制媒体文件不会。
++
+不对大文件进行差异压缩，可以避免占用过多内存，代价是略微增加磁盘用量。
++
+* 按标记为“binary”的文件处理（见 linkgit:gitattributes[5]）。例如，linkgit:git-log[1] 和 linkgit:git-diff[1] 不会计算超过此阈值的文件的差异。
++
+* 写入时一般采用流式处理，避免占用过多内存，代价是增加一些固定开销。采用此方式的命令包括 linkgit:git-archive[1]、linkgit:git-fast-import[1]、linkgit:git-index-pack[1]、linkgit:git-unpack-objects[1] 和 linkgit:git-fsck[1]。
+
+core.excludesFile::
+	指定另一个文件，从中读取用于排除未跟踪路径的模式。这些模式与各目录中的 `.gitignore` 以及仓库级的 `.git/info/exclude` 一同生效。默认路径为 `$XDG_CONFIG_HOME/git/ignore`。如果 `$XDG_CONFIG_HOME` 未设置或为空，则使用 `$HOME/.config/git/ignore`。见 linkgit:gitignore[5]。
+
+core.askPass::
+	某些命令（例如 svn 和 HTTP 接口）需要用户输入密码时，可以调用外部程序显示提示。选择程序时，依次查看环境变量 `GIT_ASKPASS`、本配置和环境变量 `SSH_ASKPASS`，采用第一个已设置的值。如果未能通过外部程序取得密码，Git 会尝试在终端提示输入。外部程序通过命令行参数接收提示文本，并应将密码写入标准输出。
+
+core.attributesFile::
+	指定另一个用于读取属性的文件（见 linkgit:gitattributes[5]）。Git 还会读取各目录中的 `.gitattributes` 以及仓库级的 `.git/info/attributes`。默认路径为 `$XDG_CONFIG_HOME/git/attributes`。如果 `$XDG_CONFIG_HOME` 未设置或为空，则使用 `$HOME/.config/git/attributes`。
+
+core.hooksPath::
+	默认情况下，Git 在 `$GIT_DIR/hooks` 目录中查找钩子。如果指定其他路径（例如 `/etc/git/hooks`），Git 就在相应目录中查找，例如查找 `/etc/git/hooks/pre-receive` 而非 `$GIT_DIR/hooks/pre-receive`。
++
+可使用绝对路径或相对路径。相对路径以钩子运行时所在的目录为基准（见 linkgit:githooks[5] 的“描述”一节）。
++
+如果希望集中配置 Git 钩子，不必逐个仓库设置，可使用此变量。与通过 `init.templateDir` 修改默认钩子相比，这也是一种更灵活的集中管理方式。
++
+将 `core.hooksPath` 设为 `/dev/null` 可以禁用钩子目录中的所有钩子。通过配置声明的钩子仍可运行。通常只建议有经验的用户这样做，并通过 `git -c core.hooksPath=/dev/null ...` 仅对单条命令生效。
+
+core.editor::
+	`commit` 和 `tag` 等命令会打开编辑器，让用户编辑说明。在设置了此变量且未设置环境变量 `GIT_EDITOR` 时，它们会使用此变量指定的编辑器。见 linkgit:git-var[1]。
+
+core.commentChar::
+core.commentString::
+	`commit`、`tag` 等允许编辑说明的命令，将以此字符开头的行视为注释，在退出编辑器后移除。默认为 '#'。
++
+ifndef::with-breaking-changes[]
+设为“auto”时，`git-commit` 会选择一个未出现在现有提交说明任何行开头的字符。由于以下限制，此值已弃用，将在 Git 3.0 中移除：
++
+--
+* 不兼容提交说明模板中的注释，包括 `cherry-pick`、`merge`、`rebase` 和 `revert` 在提交说明中添加的冲突注释。
+* 不兼容 `prepare-commit-msg` 钩子添加到提交说明中的注释。
+* 不兼容变基时的 `fixup` 和 `squash` 命令，
+* `git notes` 不遵循此设置
+--
++
+endif::with-breaking-changes[]
+这两个变量互为别名。在新版 Git 中，`commentChar` 可以设为字符串，如 `//` 或 `⁑⁕⁑`。早于 v2.45.0 的 Git 会忽略 `commentString`，并拒绝将 `commentChar` 设为超过一个 ASCII 字节的值。要让同一份配置兼容新旧版本，可以同时指定两项：
++
+    [core]
+    # 旧版本使用单个字符
+    commentChar = "#"
+    # 新版本使用字符串。此项在文件中位置靠后，
+    # 因此会覆盖 commentChar
+    commentString = "//"
+
+core.filesRefLockTimeout::
+	锁定单个引用失败时允许重试的时长，单位为毫秒。0 表示不重试，-1 表示无限重试。默认为 100（即重试 100 毫秒）。
+
+core.packedRefsTimeout::
+	锁定 `packed-refs` 文件失败时允许重试的时长，单位为毫秒。0 表示不重试，-1 表示无限重试。默认为 1000（即重试 1 秒）。
+
+core.configLockTimeout::
+	为写入而锁定配置文件时允许重试的时长，单位为毫秒。0 表示不重试，-1 表示无限重试。默认为 1000（即重试 1 秒）。Git 在加锁前从磁盘上现有的配置读取此值，可以像其他选项一样永久设置。
+
+core.pager::
+	指定 Git 命令使用的文本查看器（如 'less'），该值由 shell 解释。优先顺序依次为环境变量 `$GIT_PAGER`、配置项 `core.pager`、环境变量 `$PAGER`，最后是编译时选定的默认值（通常为 'less'）。
++
+若未设置环境变量 `LESS`，Git 会将其设为 `FRX`。如果 `LESS` 已设置，Git 会保留原值。要覆盖 Git 对 `LESS` 的部分默认设置，可以将 `core.pager` 设为 `less -S`。Git 将它交给 shell，最终执行的命令是 `LESS=FRX less -S`。虽然环境中未设置 `S` 选项，命令行仍指示 less 截断长行。同理，将 `core.pager` 设为 `less -+F`，可以从命令行关闭环境中指定的 `F` 选项，取消 `less` 在内容不足一屏时自动退出的行为。
++
+也可以在 `core.pager` 中的命令前加上 `LESS="RX"` 以移除 `-F`，或加上 `LESS=""` 以覆盖所有选项。如果 `core.pager` 最终运行 `less` 或其他遵循环境变量 `LESS`、却没有命令行选项来覆盖 `LESS` 设置的命令，这种方式很有用。
++
+可以只为特定命令启用某些标志。例如，将 `pager.blame` 设为 `less -S`，就只对 `git blame` 启用长行截断。
++
+同样，如果未设置环境变量 `LV`，Git 会将其设为 `-c`。可以导出其他 `LV` 值，或将 `core.pager` 设为 `lv +c`，以覆盖此设置。
+
+core.whitespace::
+	用逗号分隔需要检测的常见空白问题。'git diff' 使用 `color.diff.whitespace` 突出显示这些问题，'git apply --whitespace=error' 会将其视为错误。在任一项前加上 `-` 可以将其禁用（例如 `-trailing-space`）：
++
+* `blank-at-eol` 将行尾的多余空白视为错误（默认启用）。
+* `space-before-tab` 将行首缩进中紧挨在制表符前的空格视为错误（默认启用）。
+* 如果行首缩进中的一段空格可以在不改变缩进宽度的情况下改用制表符，`indent-with-non-tab` 就将其视为错误。默认禁用。
+* `tab-in-indent` 将行首缩进中的制表符视为错误（默认禁用）。
+* `blank-at-eof` 将文件末尾新增的空行视为错误（默认启用）。
+* `trailing-space` 是 `blank-at-eol` 和 `blank-at-eof` 的简写。
+* `cr-at-eol` 将行尾回车视为行终止符的一部分。启用后，只要回车前的字符不是空白，就不会触发 `trailing-space`（默认禁用）。
+* `incomplete-line` 将文件最后一行缺少换行符视为错误（默认禁用）。
+* `tabwidth=<n>` 指定一个制表符占几个字符位置，影响 `indent-with-non-tab` 的判断以及 Git 修正 `tab-in-indent` 错误的方式。默认为 8，允许的范围为 1 至 63。
+
+core.fsync::
+	用逗号列出要通过 core.fsyncMethod 持久写入的仓库组件。Git 会在创建或修改这些组件时执行相应操作。在组件名前加上 '-' 可以将其排除。未持久写入的数据在系统异常关机时可能丢失。如无特殊要求，建议将此选项留空，或选择 `committed`、`added`、`all` 之一。
++
+读取此配置时，先取平台默认的组件集合，移除被禁用的组件，再加入其他指定的组件。`none` 则清空集合，忽略平台默认值。
++
+空字符串将 fsync 配置重置为平台默认值。多数平台默认相当于 `core.fsync=committed,-loose-object`，性能较好，但系统异常关机时可能丢失近期的工作。
++
+* `none` 清空需要执行 fsync 的组件集合。
+* `loose-object` 确保以松散对象形式加入仓库的对象持久写入。
+* `pack` 确保以包文件形式加入仓库的对象持久写入。
+* `pack-metadata` 确保包文件的位图和索引持久写入。
+* `commit-graph` 确保提交图文件持久写入。
+* `index` 确保索引在修改后持久写入。
+* `objects` 是组合选项，相当于 `loose-object,pack`。
+* `reference` 确保仓库中修改过的引用持久写入。
+* `derived-metadata` 是组合选项，相当于 `pack-metadata,commit-graph`。
+* `committed` 是组合选项，目前相当于 `objects`。此模式牺牲部分性能，确保使用 `git commit` 等命令提交到仓库中的工作持久写入。
+* `added` 是组合选项，目前相当于 `committed,index`。此模式进一步牺牲部分性能，确保 `git add` 等暂存操作的结果持久写入。
+* `all` 是组合选项，会同步以上所有单独列出的组件。
+
+core.fsyncMethod::
+	指定 Git 采用哪种策略，通过 fsync 等操作将仓库数据持久写入存储设备。
++
+* `fsync` 使用 fsync() 系统调用或平台上的等效操作。
+* `writeout-only` 请求回写页缓存。系统崩溃后，新加入仓库的数据能否保留取决于文件系统和存储硬件。这是 macOS 上的默认模式。
+* `batch` 先用仅回写的方式将多次更新的数据送入磁盘写缓存。操作结束时，只对一个占位文件执行一次完整的 fsync，让磁盘把缓存中的数据写入存储介质。
++
+目前 `batch` 模式仅适用于松散对象文件。其他仓库数据仍按 `fsync` 模式持久写入。对于 macOS 上使用 HFS+ 或 APFS 的仓库，以及 Windows 上使用 NTFS 或 ReFS 的仓库，此模式预期与 `fsync` 同样安全。
+
+core.fsyncObjectFiles::
+	此布尔值控制写入对象文件时是否执行 'fsync()'。此设置已弃用，请改用 core.fsync。
++
+此设置影响以松散对象形式加入仓库的数据。设为 true 时，Git 会调用 fsync 或类似的系统调用，将缓存中的数据写入存储介质，确保系统异常关机后松散对象仍保持一致。
+
+core.preloadIndex::
+	对 'git diff' 等操作启用并行预加载索引
++
+在 NFS 等缓存保证较弱、I/O 延迟较高的文件系统上，此选项尤其能加快 'git diff' 和 'git status' 等操作。启用后，Git 并行比较索引与文件系统中的数据，使多个 I/O 操作可以同时进行。默认为 true。
+
+core.unsetenvvars::
+	仅适用于 Windows。用逗号列出在启动其他进程前需要取消设置的环境变量名称。由于 Git for Windows 固定使用自带的 Perl 解释器，默认为 `PERL5LIB`。
+
+core.createObject::
+	设为 'link' 时，Git 先在对象的最终路径处为临时对象文件创建硬链接，再删除临时文件名。这样就不会覆盖已有对象。
++
+某些文件系统与操作系统的组合不能可靠地支持此方式。在这些环境下可改设为 'rename'，但这样就不再检查已有的对象文件是否会被覆盖。
+
+core.notesRef::
+	显示提交说明时，也显示保存在指定引用中的注解。必须提供完整的引用名称。如果引用不存在，Git 不报错，也不显示注解。
++
+默认为“refs/notes/commits”。环境变量 `GIT_NOTES_REF` 可以覆盖此值。见 linkgit:git-notes[1]。
+
+core.commitGraph::
+	设为 true 时，只要提交图文件存在，Git 就用它解析提交之间的关系。默认为 true。详见 linkgit:git-commit-graph[1]。
+
+core.useReplaceRefs::
+	设为 `false` 相当于在命令行指定 `--no-replace-objects`。详见 linkgit:git[1] 和 linkgit:git-replace[1]。
+
+core.multiPackIndex::
+	使用多包索引文件，通过同一索引跟踪多个包文件。详见 linkgit:git-multi-pack-index[1]。默认为 true。
+
+core.sparseCheckout::
+	启用稀疏检出。详见 linkgit:git-sparse-checkout[1]。
+
+core.sparseCheckoutCone::
+	启用稀疏检出的锥形模式。当 sparse-checkout 文件仅含规定形式的模式时，此模式可显著提高性能。如果需要更灵活的模式，请将此变量设为 'false'，使用非锥形模式。详见 linkgit:git-sparse-checkout[1]。
+
+core.abbrev::
+	设置对象名称的缩写长度。未指定或设为“auto”时，Git 根据仓库中已打包对象的大致数量计算合适的长度，使缩写在一段时间内仍有望保持唯一。设为“no”时，显示完整的对象名称。缩写长度最小为 4。
+
+core.maxTreeDepth::
+	Git 遍历树时允许的最大递归深度（例如，“a/b/cde/f”的深度为 4）。该上限使 Git 能在递归过深时正常中止，通常无需调整。使用 MSVC 编译时默认为 512，其他情况下默认为 2048。
+[]
+
+credential.helper::
+	指定需要用户名或密码时调用的外部凭证助手。助手可以查询外部存储，以免提示用户输入凭证。通常填写助手名称和可选参数，也可填写绝对路径及其参数。以 `!` 开头则表示 shell 命令。
++
+可以指定多个助手。详见 linkgit:gitcredentials[7] 中的说明和示例。
+
+credential.interactive::
+	需要新凭证时，Git 和已配置的凭证助手默认会提示用户输入。如果保存的凭证仍有效，许多助手能直接使用它们。要禁止 Git 提示用户输入，请设置 `credential.interactive=false`。部分凭证助手也遵循此选项。
+
+credential.useHttpPath::
+	设为 true 后，Git 获取 HTTP 或 HTTPS 凭证时也会按 URL 的路径区分凭证。默认为 false。详见 linkgit:gitcredentials[7]。
+
+credential.sanitizePrompt::
+	Git 在密码提示中显示用户名和主机名时，默认会对其中的控制字符进行 URL 编码。设为 `false` 可以覆盖此行为。
+
+credential.protectProtocol::
+	Git 与凭证助手通信所用的协议默认不允许回车符。此设置可覆盖默认行为。
+
+credential.username::
+	如果网络认证未指定用户名，则使用此默认用户名。见下文的 credential.<context>.* 和 linkgit:gitcredentials[7]。
+
+credential.<url>.*::
+	上述 credential.* 选项均可仅对部分凭证生效。例如，“credential.https://example.com.username”只为与 example.com 的 HTTPS 连接设置默认用户名。URL 的匹配规则见 linkgit:gitcredentials[7]。
+
+credentialCache.ignoreSIGHUP::
+	让 git-credential-cache--daemon 忽略 SIGHUP，收到信号后继续运行。
+
+credentialStore.lockTimeout::
+	git-credential-store 锁定凭证文件时允许重试的时长，单位为毫秒。0 表示不重试，-1 表示无限重试。默认为 1000（即重试 1 秒）。
+
+credentialStore.lockTimeoutMS（已弃用）::
+	`credentialStore.lockTimeout` 的旧名称，已弃用。
+[]
+
+`diff.autoRefreshIndex`::
+	在使用 `git diff` 与工作区文件进行比较时，不要将仅统计信息的更改视为已更改。取而代之的是静默运行 `git update-index --refresh` 来更新工作区中内容与索引中内容匹配的路径的缓存统计信息。该选项默认为 `true`。请注意，这只会影响上层命令 `git diff`，而不会影响 `git diff-files` 等底层 diff 命令。
+
+`diff.dirstat`::
+ifdef::git-diff[]
+	逗号分隔的 `--dirstat` 参数列表，用于定义 `git diff` 及其相关命令中 `--dirstat` 选项的默认工作方式
+	这些参数决定了在执行差异比较时，如何统计和展示目录变化的信息。
+endif::git-diff[]
+ifndef::git-diff[]
+	逗号分隔的 `--dirstat` 参数列表，用于定义 git diff （见 Git 文档中的 linkgit:git-diff[1] 部分）
+	及其相关命令中 `--dirstat` 选项的默认工作方式
+	这些参数决定了在执行差异比较时，如何统计和展示目录变化的信息。
+endif::git-diff[]
+	可以在命令行上用 `--dirstat=<参数>,...` 覆盖默认值。
+	若未通过 `diff.dirstat` 更改设置，默认值为 `changes,noncumulative,3`。
+	可用的参数如下：
++
+--
+`changes`;;
+	通过计算从源文件中删除的行数或添加到目标文件中的行数来计算分布状态的数字。这忽略了文件内的代码移动行为。也就是说，在文件中重新排列的行不会像其他变化一样被计算在内。这是在没有给出参数时的默认行为。
+`lines`;;
+	通过做常规基于行的差异分析，计算分布状态的数字，并将删除/添加的行数相加。(对于二进制文件，用 64 字节的块来计算，因为二进制文件没有行的概念)。在使用 `--dirstat` 时这个选项的行为开销比 `changes` 更大，但会对文件中重新排列的行进行计数。其得到的输出结果与其他的 `--*stat` 选项一致。
+`files`;;
+	通过计算被改变的文件数量来计算分布状态的数字。在分布状态分析中，每一个被改变的文件都会被平等地计算。这是计算上开销最小的 `--dirstat` 行为，因为它无需查看文件内容。
+`cumulative`;;
+	子目录中的变化计算到父目录中。 注意，当使用 `cumulative` 选项时，报告的百分比之和可能超过 100%。默认的（非累积）行为可以用 `noncumulative` 参数指定。
+_<limit>_;;
+	一个整数参数，其指定一个截止百分比（默认为 3%）。贡献值小于这个百分比的目录不显示在输出中。
+--
++
+例如：下面的参数会统计更改的文件，同时忽略占更改文件总数 10% 以下的目录，并累积父目录中的子目录计数：`files,10,cumulative`。
+
+`diff.statNameWidth`::
+	限制 `--stat` 输出中文件名部分的宽度。如果设置，则适用于生成 `--stat` 输出的所有命令，`format-patch` 除外。
+
+`diff.statGraphWidth`::
+	限制 `--stat` 输出中图形部分的宽度。如果设置，则适用于生成 `--stat` 输出的所有命令，`format-patch` 除外。
+
+`diff.context`::
+	生成 _<n>_ 行上下文差异，而不是默认的 3 行。 该值由 `-U` 选项覆盖。
+
+`diff.interHunkContext`::
+	显示 diff hunk 之间的上下文，行数不超过指定行数，从而合并彼此相近的 hunk。此值是 `--inter-hunk-context` 命令行选项的默认值。
+
+`diff.external`::
+	如果设置了该配置变量，则不会使用内部 diff 机制生成 diff，而是使用给定的命令。可以用 `GIT_EXTERNAL_DIFF` 环境变量来覆盖。该命令的参数调用方式与 linkgit:git[1] 中 "git Diffs" 一节所述相同。注意：如果只想在部分文件上使用外部差异程序，可以用 linkgit:gitattributes[5] 代替。
+
+`diff.trustExitCode`::
+	如果这个布尔值设置为 `true`，那么 `diff.external` 命令被期望在认为输入文件相等时返回退出码 0，在认为它们不同时返回退出码 1，类似于 `diff(1)`。如果它被设置为默认值 `false`，那么期望该命令无论文件是否相等都返回退出码 `0`。任何其他的退出码都会导致 Git 报告一个致命错误。
+
+`diff.ignoreSubmodules`::
+	设置 `--ignore-submodules` 的默认值。请注意，这只会影响上层命令 `git diff`，而不会影响更底层的 `diff` 命令，如 `git diff-files`。`git checkout` 和 `git switch` 在报告未提交的改动时也会尊重这一设置。如果将其设置为 `all`，则 `git commit` 和 `git status` 在设置 `status.submoduleSummary` 时通常会显示子模块摘要，除非使用 `--ignore-submodules` 命令行选项将其覆盖。`git submodule` 命令不受此设置影响。默认设置为 untracked，因此任何未跟踪的子模块都会被忽略。
+
+`diff.mnemonicPrefix`::
+	如果设置了该选项，`git diff` 就会根据比较的内容使用不同于标准 `a/` 和 `b/` 的前缀对。当此配置生效时，反向 diff 输出也会交换前缀的顺序：
+`git diff`;;
+	比较索引（i）与工作区（w）；
+`git diff HEAD`;;
+	 比较提交（c）与工作区（w）；
+`git diff --cached`;;
+	比较一个提交（c）和索引（i）；
+`git diff HEAD:<文件1> <文件2>`;;
+	比较对象（o）与工作区中的条目（w）；
+`git diff --no-index <a> <b>`;;
+	比较了两个非 git 项目 _<a>_ 和 _<b>_。
+
+`diff.noPrefix`::
+	如果设置了，`git diff` 不会显示任何源前缀或目标前缀。
+
+`diff.srcPrefix`::
+	如果设置了，`git diff` 使用指定的源前缀。否则，默认为 `a/`。
+
+`diff.dstPrefix`::
+	如果设置了，`git diff` 使用指定的目标前缀。否则，默认是 `b/`。
+
+`diff.relative`::
+	如果设置为 `true`，`git diff` 不会显示目录外的更改，而是显示相对于当前目录的路径名。
+
+`diff.orderFile`::
+	该文件定义了在 git diff 命令的输出中如何对文件进行排序。
+ifdef::git-diff[]
+	请查看 `-O` 命令行选项以获取更多详细信息。
+endif::git-diff[]
+ifndef::git-diff[]
+	详情参见 linkgit:git-diff[1] 的 `-O` 选项。
+endif::git-diff[]
+	如果 `diff.orderFile` 是相对路径名，则将其视为
+	相对于工作区顶层的路径。
+
+`diff.renameLimit`::
+	在复制/重命名检测的穷举阶段要考虑的文件数量；等同于 `git diff` 的 `-l` 选项。如果未设置，当前默认值为 1000。若已关闭重命名检测，则此设置不起作用。
+
+`diff.renames`::
+	Git 是否以及如何检测重命名。如果设为 `false`，则禁用重命名检测；设为 `true`，则启用基础的重命名检测；设为 `copies` 或 `copy` 时，Git 还会检测副本。默认值为 `true`。注意，这只影响 linkgit:git-diff[1] 和 linkgit:git-log[1] 等上层 diff 命令，而不影响 linkgit:git-diff-files[1] 等底层命令。
+
+`diff.suppressBlankEmpty`::
+	一个布尔值，用于抑制在每个空输出行前打印空格这一标准行为。默认值为 `false`。
+
+`diff.submodule`::
+	指定子模块差异的显示格式。`short` 格式只显示范围开头和结尾的提交名称；`log` 格式像 linkgit:git-submodule[1] 的 `summary` 那样列出范围内的提交；`diff` 格式显示子模块变更内容的内联 diff。默认值为 `short`。
+
+`diff.wordRegex`::
+	POSIX 扩展正则表达式，用于在进行逐字差异计算时确定什么是 "字"。符合正则表达式的字符序列为 "字"，所有其他字符均为 *不可忽略的* 空白。
+
+diff.<驱动程序>.command::
+	自定义的 diff 驱动命令。详见 linkgit:gitattributes[5]。
+
+`diff.<driver>.trustExitCode`::
+	如果这个布尔值设置为 `true`，那么 `diff.<驱动程序>.command` 命令被期望在认为输入文件相等时返回退出码 0，在认为它们不同时返回退出码 1，类似于 `diff(1)`。如果它被设置为 `false`，这是默认值，那么期望该命令无论文件是否相等都返回退出码 0。任何其他的退出码都会导致 Git 报告一个致命错误。
+
+diff.<驱动程序>.xfuncname::
+	正则表达式，diff 驱动程序应使用该正则表达式识别块状头。也可以使用内置模式。详见 linkgit:gitattributes[5]。
+
+diff.<驱动程序>.binary::
+	将此选项设为 `true`，可使 diff 驱动程序将文件视为二进制文件。详情参见 linkgit:gitattributes[5]。
+
+diff.<驱动程序>.textconv::
+	diff 驱动程序为生成文件的文本转换版本而调用的命令。转换结果用于生成易读形式的 diff 结果。详见 linkgit:gitattributes[5]。
+
+diff.<驱动程序>.wordRegex::
+	正则表达式，diff 驱动程序应使用它来分割一行中的单词。详见 linkgit:gitattributes[5]。
+
+diff.<驱动程序>.cachetextconv::
+	将此选项设为 `true` 可使 diff 驱动程序缓存文本转换输出。详见 linkgit:gitattributes[5]。
+
+`diff.indentHeuristic`::
+	将此选项设为 `false`，可禁用默认的启发式方法，该方法会移动差异块边界，使补丁更容易读取。
+
+`diff.algorithm`::
+	选择差异算法。有如下可选项：
++
+--
+`default`;;
+`myers`;;
+	基本的贪婪差异算法。当前是默认设置。
+`minimal`;;
+	花费额外的时间以确保生成尽可能小的差异。
+`patience`;;
+	使用 "patience diff" 算法时产生的补丁。
+`histogram`;;
+	该算法将耐心算法扩展为 “支持低发生率的常见元素”。
+--
++
+
+`diff.wsErrorHighlight`::
+	高亮显示 diff 的 `context`、`old` 或 `new` 行中的空白错误。多个值用逗号分隔，`none` 重置以前的值，`default` 重置为 `new`，`all` 是 `old,new,context` 的缩写。空白错误用 `color.diff.whitespace` 着色。命令行选项 `--ws-error-highlight=<kind>` 可覆盖此设置。
+
+`diff.colorMoved`::
+	如果设置为有效的 _<mode>_ 或 `true`，则 diff 中移动的行会以不同颜色显示。
+ifdef::git-diff[]
+	有效模式的详细信息参见 `--color-moved`。
+endif::git-diff[]
+ifndef::git-diff[]
+	有效模式的详细信息参见 linkgit:git-diff[1] 中的 `--color-moved`。
+endif::git-diff[]
+	如果只是将其设为 `true`，将使用默认的着色模式。当
+	设为 `false` 时，移动的行不会着色。
+
+`diff.colorMovedWS`::
+	当使用 `diff.colorMoved` 等设置为移动的行着色时，此选项控制空格的处理模式。有效模式的详情请参见 linkgit:git-diff[1] 中的 `--color-moved-ws`。
+[]
+
+`diff.tool`::
+	指定 linkgit:git-difftool[1] 使用的差异比较工具。此变量会覆盖 `merge.tool` 的设置。下方列出了可用的内置工具。其他值均作为自定义工具名处理，必须为它定义相应的 `difftool.<tool>.cmd` 变量。
+
+`diff.guitool`::
+	指定使用 `-g` 或 `--gui` 标志时 linkgit:git-difftool[1] 所用的差异比较工具。此变量会覆盖 `merge.guitool` 的设置。下方列出了可用的内置工具。其他值均作为自定义工具名处理，必须为它定义相应的 `difftool.<guitool>.cmd` 变量。
+
+`araxis`;;           使用 Araxis 合并（需要图形会话）
+`bc`;;               使用 Beyond Compare（需要图形会话）
+`bc3`;;              使用 Beyond Compare（需要图形会话）
+`bc4`;;              使用 Beyond Compare（需要图形会话）
+`codecompare`;;      使用代码比较（需要图形会话）
+`deltawalker`;;      使用 DeltaWalker（需要图形会话）
+`diffmerge`;;        使用 DiffMerge（需要图形会话）
+`diffuse`;;          使用 Diffuse（需要图形会话）
+`ecmerge`;;          使用 ECMerge（需要图形会话）
+`emerge`;;           使用 Emacs 的 Emerge
+`examdiff`;;         使用 ExamDiff Pro（需要图形会话）
+`guiffy`;;           使用 Guiffy 的 Diff 工具（需要图形会话）
+`gvimdiff`;;         使用 gVim（需要图形会话）
+`kdiff3`;;           使用 KDiff3（需要图形会话）
+`kompare`;;          使用 Kompare（需要图形会话）
+`meld`;;             使用 Meld（需要图形会话）
+`nvimdiff`;;         使用 Neovim
+`opendiff`;;         使用文件合并（需要图形会话）
+`p4merge`;;          使用 HelixCore P4Merge（需要图形会话）
+`smerge`;;           使用 Sublime Merge（需要图形会话）
+`tkdiff`;;           使用 TkDiff（需要图形会话）
+`vimdiff`;;          使用 Vim
+`vscode`;;           使用 Visual Studio Code（需要图形会话）
+`winmerge`;;         使用 WinMerge（需要图形会话）
+`xxdiff`;;           使用 xxdiff（需要图形会话）
+[]
+
+`difftool.<tool>.cmd`::
+	指定启动该差异比较工具的命令。命令由 shell 执行，可以使用两个变量。`LOCAL` 是保存更改前内容的临时文件名，`REMOTE` 是保存更改后内容的临时文件名。
++
+详情见 linkgit:git-difftool[1] 的 `--tool=<工具>` 选项。
+
+`difftool.<tool>.path`::
+	为指定工具另设路径。如果无法通过 PATH 找到该工具，可以使用此设置。
+
+`difftool.trustExitCode`::
+	如果调用的差异比较工具返回非零退出状态，退出 difftool。
++
+详情见 linkgit:git-difftool[1] 的 `--trust-exit-code` 选项。
+
+`difftool.prompt`::
+	每次启动差异比较工具前都询问用户。
+
+`difftool.guiDefault`::
+	设为 `true` 时默认使用 `diff.guitool`，相当于指定 `--gui` 参数。设为 `auto` 时，根据环境变量 `DISPLAY` 是否有值来选择 `diff.guitool` 或 `diff.tool`。默认值为 `false`，此时只有显式指定 `--gui` 参数才会使用 `diff.guitool`。
+[]
+
+extensions.*::
+	除非另有说明，只有在 `core.repositoryFormatVersion` 为 `1` 时才能指定扩展，否则会报错。见 linkgit:gitrepository-layout[5]。
++
+compatObjectFormat:::
+	指定兼容用的哈希算法，可取 `sha1` 或 `sha256`，且必须与 `extensions.objectFormat` 不同。在本地指定对象时，可以使用 objectFormat 或 compatObjectFormat 任一格式的对象 ID。如果另一个仓库的 objectFormat 与本仓库的 compatObjectFormat 相同，那么在客户端互操作功能完整实现后，就能向该仓库推送，也能从中拉取。
++
+此扩展提供的功能尚不完整，今后可能变更。目前仅供开发和测试底层功能，尚不适合最终用户启用。
+
+noop:::
+	此扩展不改变 Git 的行为，仅用于测试与仓库格式版本 1 的兼容性。
++
+由于历史原因，无论 `core.repositoryFormatVersion` 如何设置，此扩展都生效。
+
+noop-v1:::
+	此扩展不改变 Git 的行为，仅用于测试与仓库格式版本 1 的兼容性。
+
+objectFormat:::
+	指定要使用的哈希算法。可取 `sha1` 或 `sha256`。未指定时使用 `sha1`。
++
+只有 linkgit:git-init[1] 或 linkgit:git-clone[1] 应当设置此项。仓库初始化后再修改此值，无法转换仓库使用的哈希算法，还会引发难以诊断的问题。
+
+partialClone:::
+	启用时，表示仓库由部分克隆创建（或后来执行过部分获取），远程仓库可能省略了某些不需要的对象。这种远程仓库称为“承诺远程仓库”，它承诺以后仍可从中获取所有省略的对象。
++
+此配置项的值是承诺远程仓库的名称。
++
+由于历史原因，无论 `core.repositoryFormatVersion` 如何设置，此扩展都生效。
+
+preciousObjects:::
+	启用时，禁止删除仓库中的对象（例如通过 `git-prune` 或 `git repack -d`）。
++
+由于历史原因，无论 `core.repositoryFormatVersion` 如何设置，此扩展都生效。
+
+objectStorage:::
+	指定对象存储格式及其附加参数。值可以是格式名称，也可以是 URI：
++
+--
+* 单独的格式名称（例如 `files`）。
+
+* 使用 `<格式>://<附加参数>` 格式的 URI，同时显式指定格式和附加参数（例如 `files:///foo/bar`）。
+
+支持以下格式：
+
+
+
+[WARNING]
+====
+Missing `zh_HANS-CN/config/../object-storage-format.adoc`
+
+See original version for this content.
+====
+
+[]
+
+--
++
+此项应仅由 linkgit:git-init[1] 或 linkgit:git-clone[1] 设置。仓库初始化后再修改，原有对象将无法访问。
++
+NOTE: 此扩展仍属实验性功能，今后可能变更。
+
+refStorage:::
+	指定引用存储格式及其附加参数。值可以是格式名称，也可以是 URI：
++
+--
+* 单独的格式名称（例如 `reftable` 或 `files`）。
+
+* 使用 `<格式>://<附加参数>` 格式的 URI，同时显式指定格式和附加参数（例如 `reftable:///foo/bar`）。
+
+支持以下格式名称：
+
+
+
+[WARNING]
+====
+Missing `zh_HANS-CN/config/../ref-storage-format.adoc`
+
+See original version for this content.
+====
+
+[]
+
+附加参数会直接传给引用存储后端。对于 files 和 reftable 后端，此参数必须是保存引用的文件系统路径，省略时使用仓库的公共目录。相对路径以 `$GIT_DIR` 为基准解析。未来的后端可能支持其他形式，例如 postgres://127.0.0.1:5432?database=myrepo。
+--
++
+只有 linkgit:git-init[1] 或 linkgit:git-clone[1] 应当设置此项。仓库初始化后再修改此值，无法转换仓库使用的哈希算法，还会引发难以诊断的问题。
+
+relativeWorktrees:::
+	启用时，表示至少有一个工作区使用相对路径关联。如果在创建或修复工作区时使用了 `--relative-paths` 选项，或将 `worktree.useRelativePaths` 设为 `true`，Git 会自动设置此项。
+
+submodulePathConfig:::
+	此扩展适用于有以下需求的少数用户：
++
+--
+* 遇到 `refusing to create ... in another submodule's git dir` 等错误。原因有多种，例如在不区分大小写的文件系统上创建名为 `foo` 和 `Foo` 的模块会导致冲突。
+* 需要更灵活的子模块布局。例如，默认的 gitdir 机制使用 `.git/modules/<plain-name>` 这样的路径，无法同时容纳 `foo`、`foo/bar` 和 `foo/baz`，这些嵌套名称会引发路径冲突。
+--
++
+启用 `extensions.submodulePathConfig` 后，所有子模块的 Git 目录路径均以 `submodule.<name>.gitdir` 配置为准。克隆或初始化新的子模块时，Git 会自动为其设置此项。
++
+如果某个子模块未设置相应的 `submodule.<name>.gitdir`，Git 会报错。
++
+启用扩展前已有的子模块需要补上缺失的配置项。可以逐个手动执行 `git config submodule.<name>.gitdir .git/modules/<name>`，也可以运行 `git submodule--helper migrate-gitdir-configs`，让命令遍历所有子模块并尝试迁移。
++
+将 `init.defaultSubmodulePathConfig` 设为 `true`，即可为新仓库自动启用此扩展。例如，运行 `git config --global init.defaultSubmodulePathConfig true`。
+
+worktreeConfig:::
+	启用后，除 `$GIT_COMMON_DIR/config` 之外，每个工作区还会读取各自的 `$GIT_DIR/config.worktree`。主工作区的 `$GIT_COMMON_DIR` 与 `$GIT_DIR` 相同。对其他工作区，`$GIT_DIR` 等于 `$GIT_COMMON_DIR/worktrees/<id>/`。`config.worktree` 中的设置优先于其他配置文件中的设置。
++
+启用此扩展时，如果公共配置文件中有以下设置，必须将其移到主工作区的 `config.worktree` 文件中：
++
+--
+* 必须将 `core.worktree` 从 `$GIT_COMMON_DIR/config` 移到 `$GIT_COMMON_DIR/config.worktree`。
+* 如果 `core.bare` 为 true，则必须将其从 `$GIT_COMMON_DIR/config` 移到 `$GIT_COMMON_DIR/config.worktree`。
+--
++
+如果希望分别配置各个工作区的稀疏检出，也可以调整 `core.sparseCheckout` 和 `core.sparseCheckoutCone` 的存放位置。默认情况下，内置命令 `git sparse-checkout` 会启用此扩展，分别为各工作区设置这些配置项，并用各自的 `$GIT_DIR/info/sparse-checkout` 文件指定要检出的范围。详见 linkgit:git-sparse-checkout[1]。
++
+由于历史原因，无论 `core.repositoryFormatVersion` 如何设置，此扩展都生效。
+[]
+
+fastimport.unpackLimit::
+	如果 linkgit:git-fast-import[1] 导入的对象数小于此阈值，Git 会将包解开，存为松散对象文件。达到或超过阈值时，则保留原包。保留 fast-import 生成的包能让导入更快完成，在慢速文件系统上尤其明显。未设置时使用 `transfer.unpackLimit` 的值。
+[]
+
+feature.*::
+	以 `feature.` 开头的配置项会修改一组其他配置项的默认值。这些组合由 Git 开发者社区推荐，今后可能调整，例如纳入更多配置项并为其指定不同的默认值。
+
+feature.experimental::
+	启用 Git 新增、正在考虑作为未来默认行为的配置。每次发布（包括次要版本更新）都可能增减其中的配置项。这些设置较新，相互作用可能不尽如预期。如果愿意就实验性功能提供反馈，可以启用此项。新的默认值如下：
++
+* `fetch.negotiationAlgorithm=skipping` 每次跳过更多提交，减少通信往返次数，可能缩短获取时的协商时间。
++
+* `pack.useBitmapBoundaryTraversal=true` 通过减少遍历的对象数，可能缩短位图遍历时间。
++
+* `pack.allowPackReuse=multi` 允许复用多个包中的对象，而不局限于单个包，可能缩短创建包的时间。
++
+* 如果文件名在 Git 默认的名称哈希下产生某些碰撞，`pack.usePathWalk` 可能加快创建包文件的速度，并显著减小包文件。
++
+* `init.defaultRefStorageFormat=reftable` 让新初始化的仓库以 reftable 格式存储引用。此格式可解决不区分大小写的文件系统上的一些问题，压缩效果更好，在许多场景下性能也显著更高。详见 Documentation/technical/reftable.adoc。
+
+feature.manyFiles::
+	启用适合工作目录中文件很多的仓库的配置。在这些仓库中，`git status` 和 `git checkout` 等命令可能较慢，下列默认值有助于提高性能：
++
+* `index.skipHash=true` 跳过索引末尾校验和的计算，以加快索引写入。早于 2.13.0 的 Git 将拒绝解析这种索引，早于 2.40.0 的 Git 则会在运行 `git fsck` 时报告索引损坏。
++
+* `index.version=4` 启用索引中的路径前缀压缩。
++
+* `core.untrackedCache=true` 启用未跟踪文件缓存，前提是系统上的 mtime 工作正常。
+[]
+
+`fetch.recurseSubmodules`::
+	该选项控制 `git fetch`（以及 `git pull` 底层执行的 fetch）是否会递归获取已填充的子模块。它可以设置为布尔值或 `on-demand`。设为布尔值时，true 表示 fetch 和 pull 会无条件递归进入子模块，false 表示完全不递归。设为 `on-demand` 时，仅当超级项目获取到了更新子模块引用的提交时，fetch 和 pull 才会递归进入已填充的子模块。默认值为 `on-demand`；如果设置了 `submodule.recurse`，则默认取其值。
+
+`fetch.fsckObjects`::
+	如果设为 true，git-fetch-pack 会检查所有获取到的对象。检查内容见 `transfer.fsckObjects`。默认值为 `false`。如果未设置，则改用 `transfer.fsckObjects` 的值。
+
+`fetch.fsck.<msg-id>`::
+	其行为类似于 `fsck.<msg-id>`，但由 linkgit:git-fetch-pack[1] 使用，而不是 linkgit:git-fsck[1]。详情见 `fsck.<msg-id>` 的文档。
+
+`fetch.fsck.skipList`::
+	其行为类似于 `fsck.skipList`，但由 linkgit:git-fetch-pack[1] 使用，而不是 linkgit:git-fsck[1]。详情见 `fsck.skipList` 的文档。
+
+`fetch.unpackLimit`::
+	如果通过 Git 原生传输获取的对象数量低于该限制，则这些对象会被解包为松散对象文件。但如果接收对象数量等于或超过该限制，则在补齐缺失的 delta 基对象之后，会将收到的 pack 作为 pack 存储。将 push 收到的 pack 直接存储为 pack 可使 push 更快完成，尤其是在较慢的文件系统上。如果未设置，则改用 `transfer.unpackLimit` 的值。
+
+`fetch.prune`::
+	如果为 true，fetch 会自动表现得如同命令行提供了 `--prune` 选项。另见 `remote.<name>.prune` 和 linkgit:git-fetch[1] 的 PRUNING 章节。
+
+`fetch.pruneTags`::
+	如果为 true，且尚未设置相关 refspec，则 fetch 在 prune 时会自动表现得如同提供了 `refs/tags/*:refs/tags/*` 这个 refspec。这样可以同时设置该选项和 `fetch.prune`，以保持与上游 ref 的 1:1 映射。另见 `remote.<name>.pruneTags` 和 linkgit:git-fetch[1] 的 PRUNING 章节。
+
+`fetch.all`::
+	如果为 true，fetch 会尝试更新所有可用远程。可通过传递 `--no-all` 或显式指定一个或多个要获取的远程来覆盖此行为。默认值为 `false`。
+
+`fetch.output`::
+	控制 ref 更新状态的打印方式。有效值为 `full` 和 `compact`。默认值为 `full`。详情参见 linkgit:git-fetch[1] 的 OUTPUT 章节。
+
+`fetch.negotiationAlgorithm`::
+	控制在协商服务器要发送的 packfile 内容时，如何发送本地仓库中提交的信息。设为 `consecutive` 时，使用遍历连续提交并逐个检查的算法。设为 `skipping` 时，使用跳过部分提交以更快收敛的算法，但可能产生比必要更大的 packfile；设为 `noop` 则完全不发送任何信息，这几乎肯定会导致 packfile 大于必要大小，但会跳过协商步骤。设为 `default` 可覆盖先前的设置并使用默认行为。默认通常为 `consecutive`，但若 `feature.experimental` 为 `true`，则默认值为 `skipping`。未知值会导致 `git fetch` 报错退出。
++
+另见 linkgit:git-fetch[1] 的 `--negotiate-only` 和 `--negotiation-restrict` 选项。
+
+`fetch.showForcedUpdates`::
+	设为 `false` 可在 linkgit:git-fetch[1] 和 linkgit:git-pull[1] 命令中启用 `--no-show-forced-updates`。默认值为 `true`。
+
+`fetch.parallel`::
+	指定一次可并行运行的最大 fetch 操作数（对子模块，或在 linkgit:git-fetch[1] 的 `--multiple` 选项生效时对远程）。
++
+值为 0 时会给出某个合理的默认值。若未设置，则默认值为 1。
++
+对于子模块，可使用 `submodule.fetchJobs` 配置项覆盖此设置。
+
+`fetch.writeCommitGraph`::
+	设为 true 时，在每次 `git fetch` 从远程下载 pack-file 后都写入 commit-graph。使用 `--split` 选项时，大多数执行只会在现有 commit-graph 文件之上创建一个很小的 commit-graph 文件。偶尔这些文件会合并，写入时间可能更长。保持 commit-graph 文件为最新有助于提升许多 Git 命令的性能，包括 `git merge-base`、`git push -f` 和 `git log --graph`。默认值为 `false`。
+
+`fetch.bundleURI`::
+	该值保存一个 URI，用于在从 origin Git 服务器执行增量 fetch 之前，通过 bundle URI 下载 Git 对象数据。这与 linkgit:git-clone[1] 中 `--bundle-uri` 选项的行为类似。如果提供的 bundle URI 包含为增量 fetch 组织的 bundle 列表，则 `git clone --bundle-uri` 会设置 `fetch.bundleURI` 的值。
++
+如果你修改了此值，且仓库中存在 `fetch.bundleCreationToken` 值，那么在从新的 bundle URI 获取之前，请先删除该 `fetch.bundleCreationToken` 值。
+
+`fetch.bundleCreationToken`::
+	当使用 `fetch.bundleURI` 从采用 "`creationToken`" 启发式的 bundle 列表进行增量获取时，该配置值会保存已下载 bundle 的最大 `creationToken` 值。如果后续通告的 `creationToken` 不严格大于该值，则会利用此值阻止再次下载这些 bundle。
++
+creation token 的值由提供该 bundle URI 的服务方决定。如果你修改了 `fetch.bundleURI` 中的 URI，那么在获取之前务必删除 `fetch.bundleCreationToken` 的值。
+
+`fetch.followRemoteHEAD`::
+	使用默认引用规范获取时，此设置决定如何处理远程公布的 `HEAD` 与本地符号引用 `remotes/<name>/HEAD` 之间的差异。可选值如下：
++
+--
+`create`;;
+	如果远程存在相应引用而本地尚无该符号引用，则创建 `remotes/<name>/HEAD`。已有符号引用保持原样。这是默认行为。
+`warn`;;
+	如果远程公布的 `HEAD` 与本地记录不同，则发出警告。如果本地符号引用尚不存在，则行为与 `create` 相同。
+`always`;;
+	只要远程公布了新的值，就静默更新 `remotes/<name>/HEAD`。
+`never`;;
+	始终不创建或修改符号引用 `remotes/<name>/HEAD`。
+--
+[]
+
+filter.<driver>.clean::
+	指定将工作区文件的内容存入仓库时，转换为数据对象所用的命令。详见 linkgit:gitattributes[5]。
+
+filter.<driver>.smudge::
+	指定检出时将数据对象的内容转换为工作区文件所用的命令。详见 linkgit:gitattributes[5]。
+[]
+
+format.attach::
+	让 'format-patch' 默认使用 multipart/mixed 附件。值也可以是双引号括起的字符串，此时默认启用附件并以该字符串作为 MIME 边界。见 linkgit:git-format-patch[1] 的 --attach 选项。设为空字符串可抵消先前的设置。
+
+format.from::
+	指定 format-patch 的 `--from` 选项的默认值。可取布尔值，也可指定姓名和邮件地址。设为 false 时默认使用 `--no-from`，补丁邮件的“From:”头字段直接采用提交作者的身份。设为 true 时默认使用 `--from`，该字段采用提交者的身份。如果作者与提交者不同，邮件正文中还会加上“From:”字段。指定非布尔值时，以该值代替提交者身份。默认为 false。
+
+format.forceInBodyFrom::
+	指定 format-patch 的 `--[no-]force-in-body-from` 选项的默认值。默认为 false。
+
+format.numbered::
+	控制是否在补丁邮件主题中添加序号。默认为“auto”，仅在有多个补丁时添加。设为“true”或“false”可以对所有邮件启用或禁用编号。见 linkgit:git-format-patch[1] 的 --numbered 选项。
+
+format.headers::
+	指定通过邮件提交补丁时要添加的邮件头。见 linkgit:git-format-patch[1]。
+
+format.to::
+format.cc::
+	指定通过邮件提交补丁时要添加的收件人。见 linkgit:git-format-patch[1] 中的 --to 和 --cc 选项。
+
+format.subjectPrefix::
+	format-patch 默认生成的邮件文件会在主题前加上 '[PATCH]'。可用此变量更改该前缀。
+
+format.coverFromDescription::
+	指定 format-patch 默认如何使用分支描述来填写封面信的各部分。见 linkgit:git-format-patch[1] 的 `--cover-from-description` 选项。
+
+format.signature::
+	format-patch 默认会在邮件末尾附上包含 Git 版本号的签名文字。可用此变量指定其他签名文字。设为空字符串（""）可省略邮件签名。
+
+format.signatureFile::
+	与 format.signature 作用相同，但使用此变量指定的文件内容作为邮件签名。
+
+format.suffix::
+	format-patch 默认输出后缀为 `.patch` 的文件。此变量可更改后缀，如需保留点号，请将其一并写入。
+
+format.encodeEmailHeaders::
+	使用 RFC 2047 规定的“Q 编码”对含有非 ASCII 字符的邮件头进行编码，以便通过邮件传输。默认为 true。
+
+format.pretty::
+ifndef::with-breaking-changes[]
+	log、show 和 whatchanged 命令的默认输出格式。
+	参见 linkgit:git-log[1]、linkgit:git-show[1]
+	和 linkgit:git-whatchanged[1]。
+endif::with-breaking-changes[]
+ifdef::with-breaking-changes[]
+	log 和 show 命令的默认输出格式。
+	参见 linkgit:git-log[1] 和 linkgit:git-show[1]。
+endif::with-breaking-changes[]
+
+format.thread::
+	'git format-patch' 默认使用的邮件串结构。可取布尔值、`shallow` 或 `deep`。使用 `shallow` 时，各封邮件都直接回复同一封邮件。Git 依次选用封面信、`--in-reply-to` 指定的邮件或首封补丁邮件作为回复目标。使用 `deep` 时，每封邮件回复上一封。布尔值 true 等同于 `shallow`，false 则禁用邮件串。
+
+format.signOff::
+	布尔值，控制 format-patch 是否默认启用 `-s/--signoff`。*注意：* 请在确认自己有权按相同的开源许可证提交这项工作后，再添加 `Signed-off-by` 尾注。添加该尾注即表示你作出了这一确认。详见 'SubmittingPatches' 文档。
+
+format.coverLetter::
+	控制 format-patch 是否生成封面信。可取布尔值，也可设为“auto”，表示只在补丁数大于一时生成。默认为 false。
+
+format.commitListFormat::
+	未指定 `--commit-list-format` 时，`format-patch` 根据此变量的值决定各提交条目的格式。默认为 `shortlog`。
+
+format.outputDirectory::
+	指定生成文件的存放目录，代替当前工作目录。Git 会创建路径中所需的各级目录。
+
+format.filenameMaxLength::
+	`format-patch` 生成的文件名的最大长度，默认为 64。可用命令行选项 `--filename-max-length=<n>` 覆盖。
+
+format.useAutoBase::
+	布尔值，控制 format-patch 是否默认启用 `--base=auto`。也可设为“whenAble”，表示有合适的基准时启用 `--base=auto`，否则省略基准信息并继续生成补丁。
+
+format.notes::
+	指定 format-patch 的 `--notes` 选项的默认值。可取布尔值或指定注解来源的引用。false 对应 `--no-notes`，true 对应 `--notes`，非布尔值则对应 `--notes=<引用>`，其中 `ref` 就是给定的值。默认为 false。
++
+若要使用 `refs/notes/true` 这个引用，请直接写出该完整名称。
++
+可以多次设置此项，以包含多个引用下的注解。其效果与多次传入 `--[no-]notes[=]` 选项类似：`true` 显示默认注解，`<引用>` 还会显示指定引用下的注解，`false` 则取消先前的设置，不显示注解。
++
+例如，
++
+------------
+[format]
+	notes = true
+	notes = foo
+	notes = false
+	notes = bar
+------------
++
+只会显示来自 `refs/notes/bar` 的注解。
+
+format.mboxrd::
+	布尔值，控制使用 `--stdout` 时是否采用更稳健的“mboxrd”格式，对匹配“^>+From ”的行进行转义。
+
+format.noprefix::
+	设置后，补丁中将省略源路径和目标路径前缀。此项与 `git diff` 使用的 `diff.noprefix` 选项等效（`format-patch` 本身并不遵循该选项）。接收者必须使用 `-p0` 选项才能应用这样生成的补丁。
+[]
+
+fsck.<msg-id>::
+	执行 fsck 时，Git 可能发现旧数据中的问题。当前版本的 Git 不会生成这些数据，设置了 `transfer.fsckObjects` 时也不会通过网络传输它们。此功能用于处理包含这类数据的旧仓库。
++
+linkgit:git-fsck[1] 读取 `fsck.<msg-id>` 设置。要允许其他人推送这类数据，请改为设置 `receive.fsck.<msg-id>`。要克隆或获取这类数据，请设置 `fetch.fsck.<msg-id>`。
++
+下文为简洁起见只讨论 `fsck.*`，同样的说明也适用于相应的 `receive.fsck.*` 和 `fetch.fsck.*` 变量。
++
+与 `color.ui` 和 `core.editor` 等变量不同，未设置 `receive.fsck.<msg-id>` 或 `fetch.fsck.<msg-id>` 时，不会回退到 `fsck.<msg-id>`。要在不同操作中应用相同的 fsck 设置，必须将三者都设为相同的值。
++
+设置 `fsck.<msg-id>` 可将错误改为警告，反之亦然。配置项写作 `fsck.<msg-id>`，其中 `<msg-id>` 是 fsck 消息 ID，值可取 `error`、`warn` 或 `ignore`。fsck 会在错误或警告前加上消息 ID。例如，看到“missingEmail: invalid author/committer line - missing email”时，设置 `fsck.missingEmail = ignore` 就可忽略该问题。
++
+通常最好通过 `fsck.skipList` 逐一列出已知有问题的对象。如果改为忽略这些对象共有的某类错误，日后新出现的同类错误也会被漏掉。
++
+如果配置键 `fsck.<msg-id>` 中的消息 ID 无法识别，fsck 会中止。对于 `receive.fsck.<msg-id>` 和 `fetch.fsck.<msg-id>` 中无法识别的消息 ID，Git 只会发出警告。
++
+`<msg-id>` 支持的值见 linkgit:git-fsck[1] 的 `FSCK 信息` 一节。
+
+
+fsck.skipList::
+	指定一个文件，列出已知有非致命问题且应跳过的对象名称，每行一个完整的 SHA-1。自 Git 2.20 起，可使用 '#' 注释、空行及行首行尾空白。更早的版本要求每行只有一个 SHA-1，否则会报错。
++
+如果某个已有项目的早期提交含有可以安全忽略的问题，例如提交者邮件地址无效，此功能可以让 Git 接受该项目。此设置无法跳过内容损坏的对象。
++
+与 `fsck.<msg-id>` 一样，此变量也有对应的 `receive.fsck.skipList` 和 `fetch.fsck.skipList` 两种形式。
++
+与 `color.ui` 和 `core.editor` 等变量不同，未设置 `receive.fsck.skipList` 或 `fetch.fsck.skipList` 时，不会回退到 `fsck.skipList`。要在不同操作中应用相同的 fsck 设置，必须将三者都设为相同的值。
++
+早于 2.20 的 Git 文档曾建议对对象名称列表排序，但排序从来不是必需的。旧版本在读取时会记录列表是否有序，内部的二分查找可以利用排好序的列表省去一些工作。除非列表极大，否则不值得专门预先排序。自 Git 2.20 起改用哈希表，也就没有预先排序的必要了。
+[]
+
+fsmonitor.allowRemote::
+    默认情况下，fsmonitor 守护进程拒绝监视通过网络挂载的仓库。将 `fsmonitor.allowRemote` 设为 `true` 可以覆盖此行为。此项仅在 `core.fsmonitor` 为 `true` 时生效。
+
+fsmonitor.socketDir::
+    此选项仅适用于 macOS 和 Linux。它指定创建 Unix 域套接字的目录，fsmonitor 守护进程和各 Git 命令通过该套接字通信。目录必须位于本机文件系统。此项仅在 `core.fsmonitor` 为 `true` 时生效。
+[]
+
+gc.aggressiveDepth::
+	指定 'git gc --aggressive' 的差异压缩算法使用的深度。默认为 50，与不使用 `--aggressive` 时 `--depth` 的默认值相同。
++
+详见 linkgit:git-repack[1] 的 `--depth` 选项。
+
+gc.aggressiveWindow::
+	指定 'git gc --aggressive' 的差异压缩算法使用的窗口大小。默认为 250，比 `--window` 通常采用的默认值 10 大得多。
++
+详见 linkgit:git-repack[1] 的 `--window` 选项。
+
+gc.auto::
+	当仓库中松散对象数大致超过此值时，`git gc --auto` 会将其打包。某些上层命令会不时调用此命令进行轻量级垃圾回收。默认为 6700。
++
+设为 0 时，Git 会禁用按松散对象数量自动打包的功能，也会禁用 `git gc --auto` 用来判断是否需要维护的所有其他启发式规则，例如 `gc.autoPackLimit`。
+
+gc.autoPackLimit::
+	当仓库中没有对应 `*.keep` 文件的包超过此数目时，`git gc --auto` 会将它们合并成一个较大的包。默认为 50。将本项或 `gc.auto` 设为 0 都会禁用此功能。
++
+下文的 `gc.bigPackThreshold` 配置变量也会影响自动打包上限的作用方式。
+
+gc.autoDetach::
+	如果系统支持，让 `git gc --auto` 立即返回并转入后台运行。默认为 true。未设置 `maintenance.autoDetach` 时，使用此项作为后备设置。
+
+gc.bigPackThreshold::
+	如果设为非零值，运行 `git gc` 时会保留超过指定大小的普通包（不含废弃包）。效果类似 `--keep-largest-pack`，但不限于最大的一个，所有达到阈值的普通包都会保留。默认为零，支持单位后缀 'k'、'm' 和 'g'。
++
+如果要保留的包数超过 gc.autoPackLimit，Git 会忽略此变量并重新打包基础包之外的所有包。随后包的数量应降至 gc.autoPackLimit 以下，gc.bigPackThreshold 就会重新生效。
++
+如果可用内存不足以让 `git repack` 顺利运行，且未设置 `gc.bigPackThreshold`，也会排除最大的包，相当于运行 `git gc` 时指定 `--keep-largest-pack`。
+
+gc.writeCommitGraph::
+	设为 true 时，运行 linkgit:git-gc[1] 会重写提交图文件。使用 `git gc --auto` 时，只有需要执行维护才更新提交图。默认为 true。详见 linkgit:git-commit-graph[1]。
+
+gc.logExpiry::
+	如果存在 gc.log 且其年龄未超过 'gc.logExpiry'，`git gc --auto` 会打印文件内容并以状态码零退出，不执行回收。默认为“1.day”。其他时间写法见 `gc.pruneExpire`。
+
+gc.packRefs::
+	在仓库中运行 `git pack-refs` 后，早于 1.5.1.2 的 Git 就无法通过哑 HTTP 等简单传输方式克隆它。此变量控制 'git gc' 是否运行 `git pack-refs`。可设为 `notbare`，仅在非裸仓库中启用，也可设为布尔值。默认为 `true`。
+
+gc.cruftPacks::
+	将不可达对象存入废弃包，而不存为松散对象（见 linkgit:git-repack[1]）。默认为 `true`。
+
+gc.maxCruftSize::
+	限制重新打包时新建的废弃包的大小。同时指定 `--max-cruft-size` 时，以命令行选项为准。见 linkgit:git-repack[1] 的 `--max-cruft-size` 选项。
+
+gc.pruneExpire::
+	'git gc' 默认调用 'prune --expire 2.weeks.ago'。如果通过 `gc.cruftPacks` 或 `--cruft` 启用废弃包，还会调用 'repack --cruft --cruft-expiration 2.weeks.ago'。此变量可更改宽限期。设为“now”会取消宽限期，一律立即清理不可达对象。设为“never”则禁止清理。宽限期有助于防止 'git gc' 与其他写入同一仓库的进程并发运行时造成仓库损坏。见 linkgit:git-gc[1] 的“注释”一节。
+
+gc.worktreePruneExpire::
+	'git gc' 默认调用 'git worktree prune --expire 3.months.ago'。此变量可更改宽限期。设为“now”会取消宽限期，立即清理 `$GIT_DIR/worktrees` 中失效的条目。设为“never”则禁止清理。
+
+gc.reflogExpire::
+gc.<pattern>.reflogExpire::
+	'git reflog expire' 会移除早于指定时间的引用日志条目，默认为 90 天。“now”使所有条目立即过期，“never”禁止过期。配置项名称中间可以加上“<pattern>”（例如“refs/stash”），仅对匹配 <pattern> 的引用生效。
+
+gc.reflogExpireUnreachable::
+gc.<pattern>.reflogExpireUnreachable::
+	'git reflog expire' 会移除早于指定时间且从当前顶端不可达的引用日志条目，默认为 30 天。“now”使所有条目立即过期，“never”禁止过期。配置项名称中间可以加上“<pattern>”（例如“refs/stash”），仅对匹配 <pattern> 的引用生效。
++
+这类条目通常来自 `git commit --amend` 或 `git rebase`，指向修补或变基之前的提交。多数用户希望尽早让已不属于当前项目的历史过期，因此默认保留期比 `gc.reflogExpire` 更短。
+
+gc.recentObjectsHook::
+	判断是否删除对象时（例如生成废弃包或将不可达对象存为松散对象时），使用 shell 执行指定命令。Git 将其输出解释为对象 ID，把列出的对象视为“近期”对象，不考虑实际年龄。它们的修改时间按“现在”计算，因此这些对象以及从它们可达的对象都会保留。
++
+输出必须每行恰好一个十六进制对象 ID，不能有其他内容。仓库中找不到的对象会被忽略。可以指定多个钩子，但所有钩子都必须成功退出，否则操作（生成废弃包或将不可达对象解包）会中止。
+
+gc.repackFilter::
+	重新打包时，用指定过滤器将特定对象移到单独的包文件。见 linkgit:git-repack[1] 的 `--filter=<过滤规范>` 选项。
+
+gc.repackFilterTo::
+	重新打包并使用过滤器（见 `gc.repackFilter`）时，在指定位置创建包文件，保存被滤出的对象。**警告：** 仓库必须能访问此位置，例如通过 Git 的备用对象库机制。如果 Git 无法读取包中的对象，可能会判定仓库损坏。见 linkgit:git-repack[1] 的 `--filter-to=<目录>` 选项及 linkgit:gitrepository-layout[5] 的 `objects/info/alternates` 一节。
+
+gc.rerereResolved::
+	运行 'git rerere gc' 时，已解决的合并冲突记录保留的天数。也可使用“1.month.ago”等易读的时间形式。默认为 60 天。见 linkgit:git-rerere[1]。
+
+gc.rerereUnresolved::
+	运行 'git rerere gc' 时，尚未解决的合并冲突记录保留的天数。也可使用“1.month.ago”等易读的时间形式。默认为 15 天。见 linkgit:git-rerere[1]。
+[]
+
+gitcvs.commitMsgAnnotation::
+	在每条提交说明末尾加上此字符串。设为空字符串可禁用。默认为“via git-CVS emulator”。
+
+gitcvs.enabled::
+	控制是否为此仓库启用 CVS 服务器接口。见 linkgit:git-cvsserver[1]。
+
+gitcvs.logFile::
+	指定 CVS 服务器接口写入运行日志的文件路径。见 linkgit:git-cvsserver[1]。
+
+gitcvs.usecrlfattr::
+	设为 true 时，服务器通过文件的行尾转换属性确定 `-k` 模式。如果属性要求 Git 按文本处理文件，则 `-k` 模式留空，CVS 客户端会按文本处理。如果属性禁止文本转换，则文件使用 '-kb'，防止客户端改写换行符。如果无法根据属性确定文件类型，则使用 `gitcvs.allBinary`。见 linkgit:gitattributes[5]。
+
+gitcvs.allBinary::
+	当 `gitcvs.usecrlfattr` 无法确定适当的 '-kb' 模式时使用此项。设为 true 时，以 '-kb' 模式将所有类型未定的文件发给客户端，让客户端将它们视为二进制文件，不做换行转换。设为“guess”时，则像 `core.autocrlf` 一样检查文件内容，判断它是否为二进制文件。
+
+gitcvs.dbName::
+	指定 git-cvsserver 用来缓存 Git 仓库修订版本信息的数据库。此值的含义取决于数据库驱动。使用默认驱动 SQLite 时，此处填写数据库文件名。支持变量替换（详见 linkgit:git-cvsserver[1]），但不能含有分号（`;`）。默认为 '%Ggitcvs.%m.sqlite'。
+
+gitcvs.dbDriver::
+	指定 Perl DBI 驱动程序。可指定任何可用的驱动程序，但不保证都能正常工作。git-cvsserver 已使用 'DBD::SQLite' 进行测试。据报告，它可以配合 'DBD::Pg' 使用，但 *不能* 配合 'DBD::mysql' 使用。这是实验性功能。驱动程序名不得含有冒号（`:`）。默认为 'SQLite'。见 linkgit:git-cvsserver[1]。
+
+gitcvs.dbUser::
+gitcvs.dbPass::
+	数据库用户名和密码。只有修改 `gitcvs.dbDriver` 时才有用，SQLite 不使用数据库用户和密码。'gitcvs.dbUser' 支持变量替换（详见 linkgit:git-cvsserver[1]）。
+
+gitcvs.dbTableNamePrefix::
+	指定数据库表名的前缀。此前缀会加在所用的每个表名之前，多个仓库因而可以共用一个数据库。支持变量替换（详见 linkgit:git-cvsserver[1]）。字母、数字和下划线以外的字符都会替换为下划线。
+
+除 `gitcvs.usecrlfattr` 和 `gitcvs.allBinary` 外，所有 gitcvs 变量也可写作 'gitcvs.<access_method>.<varname>'，使其仅对指定的访问方式生效。'access_method' 可取“ext”或“pserver”。
+[]
+
+gitweb.category::
+gitweb.description::
+gitweb.owner::
+gitweb.url::
+	说明见 linkgit:gitweb[1]。
+
+gitweb.avatar::
+gitweb.blame::
+gitweb.grep::
+gitweb.highlight::
+gitweb.patches::
+gitweb.pickaxe::
+gitweb.remote_heads::
+gitweb.showSizes::
+gitweb.snapshot::
+	说明见 linkgit:gitweb.conf[5]。
+[]
+
+gpg.program::
+	指定生成或验证 PGP 签名时用来代替 `gpg` 的程序路径。该程序必须支持与 GPG 相同的命令行接口。验证分离式签名时，Git 运行 `gpg --verify $signature - <$file`，退出码为 0 表示签名有效。生成 ASCII 封装的分离式签名时，Git 将待签名内容送入 `gpg -bsau $key` 的标准输入，程序应将签名写入标准输出。
+
+gpg.format::
+	指定使用 `--gpg-sign` 签名时的密钥格式。默认为“openpgp”，也可设为“x509”或“ssh”。
++
+签名格式取决于所选的 `gpg.format`，详见 linkgit:gitformat-signature[5]。
+
+gpg.<format>.program::
+	自定义所选签名格式使用的程序（见 `gpg.program` 和 `gpg.format`）。`gpg.program` 仍可用作 `gpg.openpgp.program` 的旧名称。`gpg.x509.program` 默认为“gpgsm”，`gpg.ssh.program` 默认为“ssh-keygen”。
+
+gpg.minTrustLevel::
+	指定验证签名所需的最低信任级别。未设置时，合并操作要求密钥至少达到 `marginal`，其他验证签名的操作要求至少达到 `undefined`。设置此项会覆盖所有操作的最低要求。可用值按信任级别从低到高排列如下：
++
+* `undefined`
+* `never`
+* `marginal`
+* `fully`
+* `ultimate`
+
+gpg.ssh.defaultKeyCommand::
+	需要 SSH 签名但未设置 user.signingkey 时，Git 运行此命令。命令应成功退出，并在输出的第一行写入以 `key::` 开头的有效 SSH 公钥。如果不适合静态配置 `user.signingKey`，例如密钥或 SSH 证书频繁轮换，或选用哪个密钥取决于 Git 未知的外部条件，就可以用脚本动态查找公钥。
+
+gpg.ssh.allowedSignersFile::
+	列出受信任 SSH 公钥的文件。每行包含一个或多个主体标识以及相应的 SSH 公钥，例如 `user1@example.com,user2@example.com ssh-rsa AAAAX1...`。详见 ssh-keygen(1) 的“ALLOWED SIGNERS”一节。主体标识仅用于识别密钥，验证签名时可供查看。
++
+SSH 没有 GPG 那样的信任级别。为了区分有效签名与受信任的签名，若公钥列在 allowedSignersFile 中，Git 就将该签名的信任级别设为 `fully`。否则信任级别为 `undefined`，git verify-commit 和 git verify-tag 均会失败。
++
+此文件可以放在仓库外，让每位开发者维护自己的信任库。中央仓库服务器也可以根据有推送权限的 SSH 公钥自动生成此文件，供 Git 验证签名使用。在企业环境中，通常由管理开发者 SSH 密钥的现有系统在共用位置自动生成此文件。
++
+如果仓库只允许已签名的提交，可以将此文件存入仓库，并指定相对于工作区顶层的路径。这样只有已持有有效密钥的提交者才能添加或修改密钥环中的密钥。
++
+从 OpenSSH 8.8 起，可使用 valid-after 和 valid-before 选项指定密钥的有效期。Git 检查提交者或标签创建者的时间戳是否落在有效期内，据此验证签名。由于签名者可以任意选择时间戳，此项检查不提供时间真实性保证，但使用户能够更换签名密钥，同时保留此前签名的有效性。
++
+也可以使用带有 cert-authority 选项的 SSH CA 密钥（见 ssh-keygen(1) 的“CERTIFICATES”一节）。
+
+gpg.ssh.revocationFile::
+	SSH 密钥吊销列表（KRL），或已吊销公钥的列表（不带主体标识前缀）。详见 ssh-keygen(1)。如果公钥出现在此文件中，其信任级别始终为“never”，使用它生成的签名会显示为无效。
+[]
+
+`grep.lineNumber`::
+	设为 `true` 时，默认启用 `-n` 选项。
+
+`grep.column`::
+	设为 `true` 时，默认启用 `--column` 选项。
+
+`grep.patternType`::
+	指定默认的匹配方式。`basic`、`extended`、`fixed` 和 `perl` 分别启用 `--basic-regexp`、`--extended-regexp`、`--fixed-strings` 和 `--perl-regexp`。值为 `default` 时，由 `grep.extendedRegexp` 决定使用 `basic` 还是 `extended`。
+
+`grep.extendedRegexp`::
+	设为 `true` 时，默认启用 `--extended-regexp` 选项。如果 `grep.patternType` 的值不是 `default`，Git 会忽略此设置。
+
+`grep.threads`::
+	指定 grep 使用的工作线程数。未设置或设为 0 时，Git 使用的线程数等于可用的逻辑核心数。
+
+`grep.fullName`::
+	设为 `true` 时，默认启用 `--full-name` 选项。
+
+`grep.fallbackToNoIndex`::
+	设为 `true` 时，在 Git 仓库之外运行 `git grep` 会改用 `git grep --no-index`。默认为 `false`。
+[]
+
+gui.commitMsgWidth::
+	设置 linkgit:git-gui[1] 中提交说明窗口的宽度。默认为“75”。
+
+gui.diffContext::
+	设置 linkgit:git-gui[1] 调用 diff 时显示的上下文行数。默认为“5”。
+
+gui.displayUntracked::
+	控制 linkgit:git-gui[1] 是否在文件列表中显示未跟踪的文件。默认为“true”。
+
+gui.encoding::
+	设置 linkgit:git-gui[1] 和 linkgit:gitk[1] 显示文件内容时使用的默认字符编码。可为相应文件设置 'encoding' 属性来覆盖（见 linkgit:gitattributes[5]）。未设置时，这些工具使用当前区域设置的编码。
+
+gui.matchTrackingBranch::
+	控制使用 linkgit:git-gui[1] 创建的分支是否默认跟踪同名远程分支。默认为“false”。
+
+gui.newBranchTemplate::
+	在 linkgit:git-gui[1] 中创建分支时建议使用的名称。
+
+gui.pruneDuringFetch::
+	设为“true”时，linkgit:git-gui[1] 会在获取时清理失效的远程跟踪分支。默认为“false”。
+
+gui.trustmtime::
+	控制 linkgit:git-gui[1] 是否信任文件的修改时间戳。默认不信任。
+
+gui.spellingDictionary::
+	设置 linkgit:git-gui[1] 检查提交说明拼写时使用的词典。设为“none”关闭拼写检查。
+
+gui.fastCopyBlame::
+	设为 true 时，'git gui blame' 用 `-C` 代替 `-C -C` 检测行的原始位置。在大型仓库中可显著加快追溯，但可能漏掉部分复制来源。
+
+gui.copyBlameThreshold::
+	指定 'git gui blame' 判断行的原始位置时使用的阈值，以字母和数字字符数计。复制检测详见 linkgit:git-blame[1]。
+
+gui.blamehistoryctx::
+	在 'git gui blame' 中选择 `Show History Context` 菜单项时，让 linkgit:gitk[1] 显示所选提交前后各多少天的历史。设为零时显示完整历史。
+
+gui.GCWarning::
+	控制 Git 检测到仓库中有大量松散对象时，linkgit:git-gui[1] 是否提示进行垃圾回收。默认为“true”。
+[]
+
+guitool.<name>.cmd::
+	指定选中 linkgit:git-gui[1] 的 `Tools` 菜单中相应项目时执行的 shell 命令行。每个工具都必须设置此项。命令在工作目录根目录执行，环境变量 `GIT_GUITOOL` 为工具名称，'FILENAME' 为当前选中的文件名，'CUR_BRANCH' 为当前分支名（HEAD 分离时为空）。
+
+guitool.<name>.needsFile::
+	仅当图形界面选中了某项差异时运行工具，以保证 'FILENAME' 非空。
+
+guitool.<name>.noConsole::
+	静默运行命令，不创建显示输出的窗口。
+
+guitool.<name>.noRescan::
+	工具运行结束后，不重新扫描工作目录中的更改。
+
+guitool.<name>.confirm::
+	运行工具前显示确认对话框。
+
+guitool.<name>.argPrompt::
+	提示用户输入字符串参数，并通过环境变量 `ARGS` 传给工具。询问参数本身就起到确认作用，启用此项时 'confirm' 不再生效。设为 'true'、'yes' 或 '1' 时，对话框使用内置提示语。否则直接使用此变量的值作为提示语。
+
+guitool.<name>.revPrompt::
+	提示用户输入一个有效的修订版本，并设置环境变量 `REVISION`。其他行为与 'argPrompt' 相似，也可与之配合使用。
+
+guitool.<name>.revUnmerged::
+	在 'revPrompt' 子对话框中只显示尚未合并的分支。适用于类似 merge 或 rebase 的工具，不适用于 checkout 或 reset 一类的工具。
+
+guitool.<name>.title::
+	设置提示对话框的标题。默认为工具名称。
+
+guitool.<name>.prompt::
+	设置对话框顶部的提示语，显示在 'argPrompt' 和 'revPrompt' 两个区域之前。默认提示语包含实际执行的命令。
+[]
+
+help.browser::
+	指定以 'web' 格式显示帮助时使用的浏览器。见 linkgit:git-help[1]。
+
+help.format::
+	覆盖 linkgit:git-help[1] 使用的默认帮助格式。可取 'man'、'info'、'web' 或 'html'。默认为 'man'，'web' 和 'html' 等效。
+
+help.autoCorrect::
+	Git 检测到命令名拼写错误，且恰好找到一个相近的有效命令时，可以建议正确命令，也可以自动执行。可用值如下：
+	 - 0、“false”、“off”、“no”、“show”：显示建议的命令（默认）。
+1、“true”、“on”、“yes”、“immediate”：立即运行建议的命令。
+大于 1 的正数：等待指定时长后运行建议的命令，单位为十分之一秒。
+	 - “never”：不显示也不运行建议的命令。
+“prompt”：显示建议的命令，经用户确认后再运行。
+
+help.htmlPath::
+	指定 HTML 文档所在位置，支持文件系统路径和 URL。以 'web' 格式显示帮助时，此路径用作各 HTML 页面的前缀。默认为 Git 安装时的文档路径。
+[]
+
+ifdef::git-hook[]
+:see-git-hook:
+endif::git-hook[]
+ifndef::git-hook[]
+:see-git-hook: See linkgit:git-hook[1].
+endif::git-hook[]
+
+hook.<friendly-name>.command::
+	`hook.<钩子名称>` 要执行的命令。`<钩子名称>` 是标识该钩子的唯一名称，触发命令的事件由 `hook.<friendly-name>.event` 配置。值可以是可执行文件的路径或单行 shell 命令。同一 `<钩子名称>` 指定多个值时，仅采用最后解析到的值。{see-git-hook}
+
+hook.<friendly-name>.event::
+	指定触发 `hook.<钩子名称>` 的事件。值是钩子事件名称，例如“pre-commit”或“update”（完整列表见 linkgit:githooks[5]）。事件发生时会执行相应的 `hook.<friendly-name>.command`。此配置项可设置多次，使 `hook.<钩子名称>` 响应多个事件。空值会重置事件列表，清除先前为 `hook.<钩子名称>` 定义的所有事件。{see-git-hook}
++
+`<钩子名称>` 不得与已知钩子事件同名，例如不要使用 `hook.pre-commit.event`。使用已知事件名作为钩子名称会与 `hook.<event>.enabled` 和 `hook.<event>.jobs` 产生歧义，因此属于致命错误。对于未知事件，如果 `<钩子名称>` 与事件值相同，Git 会发出警告。
+
+hook.<friendly-name>.enabled::
+	控制是否启用 `hook.<钩子名称>`。默认为 `true`。设为 `false` 可以禁用钩子并保留其配置。例如，可以在某个仓库中禁用系统或全局配置定义的钩子。{see-git-hook}
+
+hook.<friendly-name>.parallel::
+	控制 `hook.<钩子名称>` 能否与同一事件的其他钩子并行运行。默认为 `false`。仅在确认脚本可与同一事件的其他钩子安全并发执行时，才设为 `true`。只要该事件有一个已配置的钩子未设为 `true`，所有钩子就会依次执行，`hook.jobs` 的值不起作用。只有通过配置定义的具名钩子需要声明此项。钩子目录中的传统钩子无需声明，实际并行数大于 1 时即可并行。{see-git-hook}
+
+hook.<event>.enabled::
+	控制 `<事件>` 事件的所有钩子，包括通过配置定义的钩子和钩子目录中的传统钩子。设为 `false` 时，此事件不会触发任何钩子，即使单个钩子的 `hook.<friendly-name>.enabled` 已启用。默认为 `true`。{see-git-hook}
++
+命名说明：`<事件>` 必须是事件名（如 `pre-commit`），不能填钩子名称。由于不能用已知事件名作为钩子名称（见上文 `hook.<friendly-name>.event`），已知事件的 `.enabled` 设置不会与单个钩子的设置混淆。对于未知事件，如果尽管有警告仍让钩子与事件同名，`.enabled` 只作用于该钩子。
+
+hook.<event>.jobs::
+	指定 `<事件>` 事件最多可同时运行多少个钩子（例如 `hook.post-receive.jobs = 4`）。它会覆盖该事件的 `hook.jobs`。并行执行的限制仍然适用：仅当该事件的所有已配置钩子都将 `hook.<friendly-name>.parallel` 设为 `true` 时，此项才生效。设为 `-1` 表示使用可用 CPU 核心数。必须为正整数或 `-1`。如果设为零，Git 会发出警告并拒绝该值。{see-git-hook}
++
+命名说明：此项的形式与单个钩子的 `hook.<friendly-name>.*` 类似，但 `<事件>` 必须使用事件名。Git 原样保存配置项名称的这一部分，运行时按事件名查找，不会在钩子名与事件名之间转换。例如，`hook.my-hook.jobs` 以 `"my-hook"` 为键保存，而运行时按事件名（如 `"post-receive"`）查找。因此，即使 `my-hook` 注册了该事件，Git 也会直接忽略 `hook.my-hook.jobs`，不会报错。设置 `hook.<event>.jobs` 时请采用 `hook.post-receive.jobs` 这样的写法，也可以将其中的事件名替换为其他有效事件名。
+
+hook.jobs::
+	指定并行执行时最多可同时运行多少个钩子。默认是 1，即依次执行。设为 `-1` 表示使用可用 CPU 核心数。可通过 `hook.<event>.jobs` 为单个事件覆盖此值。以下钩子会操作共享数据，无法安全并行，因此无论此项如何设置，都始终依次执行：
++
+--
+`applypatch-msg`;;
+`prepare-commit-msg`;;
+`commit-msg`;;
+	接收提交说明文件，并可能就地改写其内容。
+`pre-commit`;;
+`post-checkout`;;
+`push-to-checkout`;;
+`post-commit`;;
+	访问工作区、索引或仓库状态。
+--
++
+仅当该事件的所有已配置钩子都将 `hook.<friendly-name>.parallel` 设为 `true` 时，此项才生效。
++
+`pre-push` 钩子通常将标准输出和标准错误分开。将此项设为大于 1 的值（或传入 `-j`）时，Git 会把标准输出并入标准错误，以便将并行运行的各个钩子的输出分别整理在一起。
+[]
+
+http.proxy::
+	指定 HTTP 代理，覆盖通常由环境变量 'http_proxy'、'https_proxy' 和 'all_proxy' 提供的设置（见 `curl(1)`）。除 curl 支持的语法外，还可以只在代理地址中指定用户名，省略密码。此时 Git 会像获取其他凭证一样尝试获取密码。详见 linkgit:gitcredentials[7]。完整语法为 '[protocol://][user[:password]@]proxyhost[:port][/path]'。各远程仓库可以单独覆盖此设置，见 remote.<name>.proxy
++
+无论如何配置，代理都必须完全透明地转发请求和响应，不得修改、转换或缓冲其内容。非透明代理可能导致 Git 出现多种故障。
+
+http.proxyAuthMethod::
+	指定向 HTTP 代理进行认证的方法。只有代理地址包含用户名（即形如 'user@host' 或 'user@host:port'）时才生效。各远程仓库可以通过 `remote.<name>.proxyAuthMethod` 覆盖此设置。环境变量 `GIT_HTTP_PROXY_AUTHMETHOD` 优先于这两项配置。可取以下值：
++
+--
+* `anyauth`：自动选择合适的认证方法。此方法假定代理收到未经认证的请求时会返回状态码 407，并在一个或多个 Proxy-Authenticate 响应头中列出支持的认证方法。这是默认值。
+* `basic`：HTTP 基本认证
+* `digest`：HTTP 摘要认证，可避免将密码以明文传给代理
+* `negotiate`：GSS-Negotiate 认证（参见 `curl(1)` 的 --negotiate 选项）
+* `ntlm`：NTLM 认证（参见 `curl(1)` 的 --ntlm 选项）
+--
+
+http.proxySSLCert::
+	用于向 HTTPS 代理进行认证的客户端证书文件路径。环境变量 `GIT_PROXY_SSL_CERT` 可以覆盖此设置。
+
+http.proxySSLKey::
+	用于向 HTTPS 代理进行认证的私钥文件路径。环境变量 `GIT_PROXY_SSL_KEY` 可以覆盖此设置。
+
+http.proxySSLCertPasswordProtected::
+	由 Git 提示输入代理 SSL 证书的密码。否则，如果证书或私钥已加密，将由 OpenSSL 提示输入密码，而且可能反复提示。环境变量 `GIT_PROXY_SSL_CERT_PASSWORD_PROTECTED` 可以覆盖此设置。
+
+http.proxySSLCAInfo::
+	使用 HTTPS 代理时，用于验证代理身份的 CA 证书包文件路径。环境变量 `GIT_PROXY_SSL_CAINFO` 可以覆盖此设置。
+
+http.emptyAuth::
+	不询问用户名或密码就尝试认证。libcurl 进行认证时通常需要用户名，借助此选项可在 URL 未指定用户名时尝试 GSS-Negotiate 认证。可取以下值：
++
+--
+* `auto`（默认）：仅当服务器的 401 响应声明支持需要空凭证的认证机制（如 GSS-Negotiate）时才发送空凭证。否则，通过凭证助手提示输入凭证。
+* `true`：始终在第一个请求中发送空凭证，无须先收到服务器的 401 响应。
+* `false`：从不发送空凭证。需要空凭证或要求显式指定用户名的机制（如 GSS-Negotiate）将无法工作。
+--
+
+http.proactiveAuth::
+	在首次请求时即尝试认证，无须先发送未经认证的请求并等待 401 响应。这可以确保每个请求都带有认证信息。如果 `http.emptyAuth` 已设为 true，此设置不起作用。
++
+如果凭证助手指定了认证方案（即通过 `authtype` 字段指定），则使用该方案。如果助手只提供用户名和密码，则使用基本认证。此选项决定向助手请求哪种认证方案。可取以下值：
++
+--
+* `basic`：向凭证助手请求基本认证。
+* `auto`：由凭证助手选择合适的认证方案。
+* `none`：禁用主动认证。
+--
++
+使用此配置时应始终启用 TLS，否则一旦选用基本认证，就很容易意外泄露明文凭证。
+
+http.delegation::
+	控制 GSSAPI 凭证委派。自 libcurl 7.21.7 起，默认禁用委派。此参数用于 GSS/Kerberos，指定在什么情况下可将用户凭证委派给服务器，由服务器代表用户进行认证。可取以下值：
++
+--
+* `none`：禁止任何委派。
+* `policy`：仅在 Kerberos 服务票据设置了 OK-AS-DELEGATE 标志时允许委派。此标志由 Kerberos 域策略决定。
+* `always`：始终向服务器委派凭证。
+--
+
+
+http.extraHeader::
+	与服务器通信时附加一个 HTTP 请求头。可以设置多次，所有条目都会加入请求头。设置空值会清空额外的请求头列表，从而覆盖从系统配置继承的设置。
+
+http.cookieFile::
+	指定存有 Cookie 记录的文件。Git 在 HTTP 会话中会使用其中与服务器匹配的 Cookie。文件须采用普通 HTTP 头格式或 Netscape/Mozilla Cookie 文件格式（见 `curl(1)`）。设为空字符串时，只接受服务器新发来的 Cookie，并在同一连接的后续请求中将其发回。除非设置了 http.saveCookies，否则 http.cookieFile 指定的文件只用于读取。
+
+http.saveCookies::
+	启用后，将请求过程中收到的 Cookie 写入 http.cookieFile 指定的文件。如果 http.cookieFile 未设置或为空字符串，则不起作用。
+
+http.version::
+	要覆盖默认值，可指定与服务器通信时使用的 HTTP 协议版本。可用版本及默认版本取决于 libcurl。此选项目前可取以下值：
+
+	- HTTP/2
+	- HTTP/1.1
+
+http.curloptResolve::
+	libcurl 发送 HTTP 请求时优先使用的主机名解析信息。必须采用以下格式之一：
+
+	- [+]HOST:PORT:ADDRESS[,ADDRESS]
+	- -HOST:PORT
+
++
+第一种格式将发往指定 `HOST:PORT` 的所有请求重定向到给定的一个或多个 `ADDRESS`。第二种格式清除此前为该 `HOST:PORT` 组合设置的所有值。设为空值会清空整个解析列表，可用于覆盖从系统配置继承的所有设置。
+
+http.sslVersion::
+	指定协商 SSL 连接时使用的 SSL 版本，以覆盖默认选择。可用版本及默认版本取决于 libcurl 编译时使用的是 NSS 还是 OpenSSL，以及相应密码库的配置。此选项在内部设置 'CURLOPT_SSL_VERSION'。有关取值格式和支持的 SSL 版本，详见 libcurl 文档。目前可取以下值：
+
+	- sslv2
+	- sslv3
+	- tlsv1
+	- tlsv1.0
+	- tlsv1.1
+	- tlsv1.2
+	- tlsv1.3
+
++
+环境变量 `GIT_SSL_VERSION` 可以覆盖此设置。将 `GIT_SSL_VERSION` 设为空字符串可让 Git 使用 libcurl 的默认 SSL 版本，忽略显式设置的 http.sslversion。
+
+http.sslCipherList::
+  指定协商 SSL 连接时使用的密码套件列表。可用套件取决于 libcurl 编译时使用的是 NSS 还是 OpenSSL，以及相应密码库的配置。此选项在内部设置 'CURLOPT_SSL_CIPHER_LIST'。列表格式详见 libcurl 文档。
++
+环境变量 `GIT_SSL_CIPHER_LIST` 可以覆盖此设置。将 `GIT_SSL_CIPHER_LIST` 设为空字符串可让 Git 使用 libcurl 的默认密码套件列表，忽略显式设置的 http.sslCipherList。
+
+http.sslVerify::
+	通过 HTTPS 获取或推送时是否验证 SSL 证书。默认为 true。环境变量 `GIT_SSL_NO_VERIFY` 可以覆盖此设置。
+
+http.sslCert::
+	通过 HTTPS 获取或推送时使用的 SSL 证书文件。环境变量 `GIT_SSL_CERT` 可以覆盖此设置。
+
+http.sslKey::
+	通过 HTTPS 获取或推送时使用的 SSL 私钥文件。环境变量 `GIT_SSL_KEY` 可以覆盖此设置。
+
+http.sslCertPasswordProtected::
+	由 Git 提示输入 SSL 证书的密码。否则，如果证书或私钥已加密，将由 OpenSSL 提示输入密码，而且可能反复提示。环境变量 `GIT_SSL_CERT_PASSWORD_PROTECTED` 可以覆盖此设置。
+
+http.sslCAInfo::
+	通过 HTTPS 获取或推送时，用于验证对端身份的证书文件。环境变量 `GIT_SSL_CAINFO` 可以覆盖此设置。
+
+http.sslCAPath::
+	通过 HTTPS 获取或推送时，用于验证对端身份的 CA 证书文件所在的目录。环境变量 `GIT_SSL_CAPATH` 可以覆盖此设置。
+
+http.sslBackend::
+	要使用的 SSL 后端名称（如“openssl”或“schannel”）。若 cURL 不支持在运行时选择 SSL 后端，则忽略此选项。
+
+http.sslCertType::
+	通过 HTTPS 获取或推送时使用的客户端证书类型。OpenSSL 和 GnuTLS 后端支持“PEM”和“DER”。OpenSSL、Schannel 和 Secure Transport 后端支持“P12”，自 curl 8.11.0 起，GnuTLS 后端也支持该类型。另见 libcurl 的 `CURLOPT_SSLCERTTYPE`。环境变量 `GIT_SSL_CERT_TYPE` 可以覆盖此设置。
+
+http.sslKeyType::
+	通过 HTTPS 获取或推送时使用的客户端私钥类型（例如“PEM”、“DER”或“ENG”）。此选项仅适用于“openssl”后端，该后端不支持“DER”。使用 PKCS#11 令牌认证时，可将此项设为“ENG”，并在 sslCert 中指定 PKCS#11 URL。另见 libcurl 的 `CURLOPT_SSLKEYTYPE`。环境变量 `GIT_SSL_KEY_TYPE` 可以覆盖此设置。
+
+http.schannelCheckRevoke::
+	http.sslBackend 设为“schannel”时，控制 cURL 是否检查证书吊销状态。未设置时默认为 `true`。只有 Git 持续报错且错误信息指向证书吊销状态检查时，才有必要禁用此项。若 cURL 不支持在运行时设置相应的 SSL 选项，则忽略此设置。
+
+http.schannelUseSSLCAInfo::
+	自 cURL 7.60.0 起，Secure Channel 后端可以使用 `http.sslCAInfo` 指定的证书包，但这样会取代 Windows 证书存储。为保留系统的默认行为，通过 `http.sslBackend` 选用 `schannel` 后端时，Git 默认让 cURL 不使用该证书包。`http.schannelUseSSLCAInfo` 可以覆盖此行为。
+
+http.pinnedPubkey::
+	HTTPS 服务的公钥。可以指定包含 PEM 或 DER 编码公钥的文件名，也可以使用以 'sha256//' 开头的字符串，后接该公钥的 SHA-256 哈希值的 Base64 编码。另见 libcurl 的 'CURLOPT_PINNEDPUBLICKEY'。如果设置了此选项但 cURL 不支持，Git 将报错退出。
+
+http.sslTry::
+	使用普通 FTP 协议建立连接时，尝试通过 AUTH 协商 SSL/TLS 并加密数据传输。如果 FTP 服务器出于安全原因要求加密，或希望只要远程 FTP 服务器支持就使用安全连接，可以启用此选项。默认为 false，因为配置不当的服务器可能会触发证书验证错误。
+
+http.maxRequests::
+	可同时发起的 HTTP 请求数。环境变量 `GIT_HTTP_MAX_REQUESTS` 可以覆盖此设置。默认为 5。
+
+http.minSessions::
+	各请求之间保留的 curl 会话总数，按所有请求槽位合计。只有调用 http_cleanup() 时，才会通过 curl_easy_cleanup() 结束这些会话。若未定义 USE_CURL_MULTI，此值上限为 1。默认为 1。
+
+http.postBuffer::
+	智能 HTTP 传输通过 POST 向远程系统发送数据时，缓冲区的最大字节数。请求数据超过缓冲区大小时，使用 HTTP/1.1 和 Transfer-Encoding: chunked，以免在本地创建庞大的包文件。默认为 1 MiB，足以容纳大多数请求。
++
+提高此上限的作用仅在于避免分块传输编码，通常只在远程服务器或代理仅支持 HTTP/1.0，或其行为不符合 HTTP 标准时才有必要。提高上限一般无法解决推送问题，而且连很小的推送也会分配整个缓冲区，可能显著增加内存用量。
+
+http.lowSpeedLimit::
+http.lowSpeedTime::
+	如果 HTTP 传输速率（字节/秒）低于 'http.lowSpeedLimit' 的时间超过 'http.lowSpeedTime' 秒，就中止传输。环境变量 `GIT_HTTP_LOW_SPEED_LIMIT` 和 `GIT_HTTP_LOW_SPEED_TIME` 可以分别覆盖这两项设置。
+
+http.keepAliveIdle::
+	TCP 连接空闲多少秒后开始发送保活探测包（须操作系统支持）。未设置时使用 curl 的默认值。环境变量 `GIT_HTTP_KEEPALIVE_IDLE` 可以覆盖此设置。
+
+http.keepAliveInterval::
+	两次发送 TCP 保活探测包之间的间隔，单位为秒（须操作系统支持）。未设置时使用 curl 的默认值。环境变量 `GIT_HTTP_KEEPALIVE_INTERVAL` 可以覆盖此设置。
+
+http.keepAliveCount::
+	放弃并终止连接前最多发送的 TCP 保活探测包数量（须操作系统支持）。未设置时使用 curl 的默认值。环境变量 `GIT_HTTP_KEEPALIVE_COUNT` 可以覆盖此设置。
+
+http.retryAfter::
+	服务器返回 HTTP 429（请求过多）但未提供 Retry-After 响应头时，重试前默认等待的秒数。默认为 0，即立即重试。如果有 Retry-After 响应头，则优先使用其值。自动采用服务器提供的 `Retry-After` 响应头需要 libcurl 7.66.0 或更高版本；使用较早版本时，请通过此配置指定重试间隔。环境变量 `GIT_HTTP_RETRY_AFTER` 可以覆盖此设置。另见 `http.maxRetries` 和 `http.maxRetryTime`。
+
+http.maxRetries::
+	收到 HTTP 429（请求过多）响应后的最大重试次数。设为 0（默认值）即禁用重试。环境变量 `GIT_HTTP_MAX_RETRIES` 可以覆盖此设置。另见 `http.retryAfter` 和 `http.maxRetryTime`。
+
+http.maxRetryTime::
+	处理 HTTP 429（请求过多）响应时，单次重试前允许等待的最长时间，单位为秒。如果服务器通过 Retry-After 响应头指定的等待时间或 `http.retryAfter` 中配置的等待时间超过此上限，Git 会立即报错。默认为 300 秒（5 分钟）。环境变量 `GIT_HTTP_MAX_RETRY_TIME` 可以覆盖此设置。另见 `http.retryAfter` 和 `http.maxRetries`。
+
+http.noEPSV::
+	是否禁止 curl 使用 FTP 的 EPSV 命令。某些 FTP 服务器不支持 EPSV 模式，启用此项有助于与它们通信。环境变量 `GIT_CURL_FTP_NO_EPSV` 可以覆盖此设置。默认为 false，即 curl 会使用 EPSV。
+
+http.userAgent::
+	发送给 HTTP 服务器的 USER_AGENT 字符串。默认值包含 Git 客户端版本，如 git/1.7.1。此选项可将它改为更常见的标识，如 Mozilla/4.0。例如，某些防火墙只允许使用若干常见 USER_AGENT 字符串建立 HTTP 连接，而 git/1.7.1 不在其中，此时就可能需要改用其他标识。环境变量 `GIT_HTTP_USER_AGENT` 可以覆盖此设置。
+
+http.followRedirects::
+	控制 Git 是否跟随 HTTP 重定向。设为 `true` 时，Git 自动跟随服务器发出的所有重定向。设为 `false` 时，Git 将所有重定向视为错误。设为 `initial` 时，只跟随向远程仓库发送首个请求时收到的重定向，后续 HTTP 请求不再跟随重定向。由于后续请求以重定向后的 URL 为基址，这通常已经足够。默认为 `initial`。
+
+http.<url>.*::
+	上述 http.* 选项均可只对特定 URL 生效。判断配置项是否匹配某个 URL 时，依次比较以下组成部分：
++
+--
+. 协议名称（例如 `https://example.com/` 中的 `https`）。配置项中的协议名称必须与 URL 中的完全相同。
+
+. 主机名或域名（例如 `https://example.com/` 中的 `example.com`）。配置项中的主机名必须与 URL 匹配。主机名中可以使用 `*` 匹配该层级的所有子域。例如，`https://*.example.com/` 匹配 `https://foo.example.com/`，但不匹配 `https://foo.bar.example.com/`。
+
+. 端口号（例如 `http://example.com:8080/` 中的 `8080`）。配置项中的端口必须与 URL 中的完全相同。匹配前会将省略的端口号补为相应协议的默认端口号。
+
+. 路径（例如 `https://example.com/repo.git` 中的 `repo.git`）。配置项中的路径必须与 URL 路径完全相同，或与其开头的若干完整路径分量匹配。因此，配置路径 `foo/` 匹配 URL 路径 `foo/bar`。前缀只能匹配到斜杠（`/`）分界处。匹配较长者优先，例如对于 URL 路径 `foo/bar`，配置路径 `foo/bar` 比 `foo/` 更优先。
+
+. 用户名（例如 `https://user@example.com/repo.git` 中的 `user`）。如果配置项含有用户名，必须与 URL 中的用户名完全相同。如果配置项没有用户名，它可以匹配任何用户名，也可以匹配不含用户名的 URL，但优先级低于指定了用户名的匹配项。
+--
++
+以上各项按优先级从高到低排列，路径匹配优先于用户名匹配。例如，对于 URL `https://user@example.com/foo/bar`，匹配的配置项 `https://example.com/foo` 优先于 `https://user@example.com`。
++
+匹配前先将 URL 规范化，以便写法不同但含义相同的 URL 能正确匹配。URL 内嵌的密码始终不参与匹配。环境变量的设置始终优先于所有匹配结果。只有直接传给 Git 命令的 URL 参与匹配，因重定向而访问的 URL 不参与。
+[]
+
+i18n.commitEncoding::
+	存储提交说明时使用的字符编码。Git 本身不要求使用特定编码，但从邮件导入提交、用 gitk 图形界面浏览历史等操作需要这项信息，将来的其他操作或其他高层命令也可能用到它。例如，参见 linkgit:git-mailinfo[1]。默认为 'utf-8'。
+
+i18n.logOutputEncoding::
+	运行 'git log' 等命令时，将提交说明转换为此字符编码。
+[]
+
+`imap.folder`::
+	邮件要放入的文件夹，通常是草稿文件夹，例如 `INBOX.Drafts`、`INBOX/Drafts` 或 `[Gmail]/Drafts`。必须指定要操作的 IMAP 文件夹。未给出 `--folder` 选项时，使用此配置变量的值。
+
+`imap.tunnel`::
+	用来建立 IMAP 服务器隧道的命令。Git 将 IMAP 命令通过管道交给此命令传输，无须直接连接服务器。未设置 `imap.host` 时必须设置此项。
+
+`imap.host`::
+	指定服务器的 URL。普通连接使用 `imap://` 前缀，加密连接使用 `imaps://` 前缀。若设置了 `imap.tunnel`，则忽略此项，否则必须指定。
+
+`imap.user`::
+	登录服务器时使用的用户名。
+
+`imap.pass`::
+	登录服务器时使用的密码。
+
+`imap.port`::
+	连接服务器时使用的端口号，须为整数。`imap://` 默认使用 143，`imaps://` 默认使用 993。如果设置了 `imap.tunnel`，则忽略此项。
+
+`imap.sslverify`::
+	控制是否验证 SSL/TLS 连接所用的服务器证书。默认为 `true`。如果设置了 `imap.tunnel`，则忽略此项。
+
+`imap.preformattedHTML`::
+	控制发送补丁时是否使用 HTML 编码。采用 HTML 编码的补丁会用 `<pre>` 标签包裹，内容类型为 text/html。启用此选项后，Thunderbird 反而会以固定格式的纯文本邮件（format=fixed）发送补丁。默认为 `false`。
+
+`imap.authMethod`::
+	指定向 IMAP 服务器进行认证的方法。如果编译 Git 时启用了 NO_CURL、curl 版本早于 7.34.0，或运行 `git-imap-send` 时指定了 `--no-curl` 选项，则只支持 `PLAIN`、`CRAM-MD5`、`OAUTHBEARER` 和 `XOAUTH2`。未设置时，`git imap-send` 使用基本的 IMAP 明文 `LOGIN` 命令。
+[]
+
+include.path::
+includeIf.<condition>.path::
+	用于引入其他配置文件的特殊变量。参见 linkgit:git-config[1] 手册“配置文件”一节中的“包括”和“有条件的包括”两小节。
+[]
+
+index.maxPathLen::
+	指定 Git 可加入索引或检出的路径名的最大长度。超过该长度的路径名会被拒绝。默认为 1073740799 字节，不接受大于 2147483647 的设置值。
+
+index.recordEndOfIndexEntries::
+	指定索引文件是否包含“索引条目结束位置”（EOIE）区段。这可缩短多处理器机器上的索引加载时间，但早于 2.20 的 Git 读取该索引时会显示“ignoring EOIE extension”。若显式启用 index.threads，则默认为 'true'，否则默认为 'false'。
+
+index.recordOffsetTable::
+	指定索引文件是否包含“索引条目偏移量表”（IEOT）区段。这可缩短多处理器机器上的索引加载时间，但早于 2.20 的 Git 读取该索引时会显示“ignoring IEOT extension”。若显式启用 index.threads，则默认为 'true'，否则默认为 'false'。
+
+index.sparse::
+	启用时，使用稀疏目录条目写入索引。只有同时启用 `core.sparseCheckout` 和 `core.sparseCheckoutCone` 才能生效。默认为 'false'。
+
+index.threads::
+	指定加载索引时创建的线程数，可缩短多处理器机器上加载索引的时间。设为 0 或 'true' 时，Git 自动检测 CPU 数量并据此设置线程数。设为 1 或 'false' 时禁用多线程。默认为 'true'。
+
+index.version::
+	指定新建索引文件时使用的版本，不影响现有仓库。若启用 `feature.manyFiles`，则默认为 4。
+
+index.skipHash::
+	启用后，跳过索引文件末尾哈希值的计算。这可加快 `git add`、`git commit`、`git status` 等操作索引的命令。Git 会在原本写入校验和的位置写入一组值为零的字节，表示跳过了计算。
++
+启用 `index.skipHash` 后，早于 2.13.0 的 Git 客户端会拒绝解析索引，早于 2.40.0 的客户端会在运行 `git fsck` 时报告错误。
+[]
+
+:see-git-init:
+ifndef::git-init[]
+:see-git-init: (See the "TEMPLATE DIRECTORY" section of linkgit:git-init[1].)
+endif::[]
+
+`init.templateDir`::
+	指定将要复制模板的目录。{see-git-init}
+`init.defaultBranch`::
+	允许覆盖默认分支名称，例如在初始化新仓库时。
+`init.defaultObjectFormat`::
+	允许覆写新仓库的对象格式。参见 linkgit:git-init[1] 中的 `--object-format=`。并且，命令行选项和环境变量 `GIT_DEFAULT_HASH` 都优先于该配置。
+`init.defaultRefStorageFormat`::
+	覆盖新仓库默认的引用存储格式。参见 linkgit:git-init[1] 中的 `--ref-storage-format=`。命令行选项和 `GIT_DEFAULT_REF_STORAGE_FORMAT` 环境变量的优先级都高于此配置。
+`init.defaultRefFormat`::
+	`init.defaultRefStorageFormat` 的已弃用别名。
+`init.defaultObjectStorageFormat`::
+	覆盖新仓库默认的对象存储格式。参见 linkgit:git-init[1] 中的 `--object-storage-format=`。命令行选项和 `GIT_DEFAULT_OBJECT_STORAGE_FORMAT` 环境变量的优先级都高于此配置。
+
+init.defaultSubmodulePathConfig::
+	一个布尔值，指定 `git init` 和 `git clone` 是否应自动将 `extensions.submodulePathConfig` 设置为 `true`。这允许所有新仓库自动使用子模块路径扩展。未设置时默认为 `false`。
+[]
+
+instaweb.browser::
+	指定用于在 gitweb 中浏览当前仓库的程序。见 linkgit:git-instaweb[1]。
+
+instaweb.httpd::
+	指定用于为当前仓库启动 gitweb 的 HTTP 守护进程命令行。见 linkgit:git-instaweb[1]。
+
+instaweb.local::
+	设为 true 时，linkgit:git-instaweb[1] 启动的 Web 服务器会绑定到本机 IP 地址（127.0.0.1）。
+
+instaweb.modulePath::
+	指定 linkgit:git-instaweb[1] 使用的默认模块路径，取代 /usr/lib/apache2/modules。仅在 HTTP 服务器为 Apache 时使用。
+
+instaweb.port::
+	gitweb 的 HTTP 守护进程绑定的端口号。见 linkgit:git-instaweb[1]。
+[]
+
+interactive.singleKey::
+	设为 true 时，在交互式命令中只需按一次键即可输入单个字母，无须再按回车。目前 linkgit:git-add[1]、linkgit:git-checkout[1]、linkgit:git-restore[1]、linkgit:git-commit[1]、linkgit:git-reset[1] 和 linkgit:git-stash[1] 的 `--patch` 模式使用此设置。
+
+interactive.diffFilter::
+	当 `git add --patch` 等交互式命令显示彩色差异时，Git 会把差异内容通过管道送入此配置变量指定的 shell 命令。该命令可以进一步标注差异以便阅读，但输出的各行必须与原始差异的各行一一对应。默认禁用，即不进行过滤。
+[]
+
+`log.abbrevCommit`::
+	如果为 `true`，则让
+ifndef::with-breaking-changes[]
+	linkgit:git-log[1]、linkgit:git-show[1] 和
+	linkgit:git-whatchanged[1]
+endif::with-breaking-changes[]
+ifdef::with-breaking-changes[]
+	linkgit:git-log[1] 和 linkgit:git-show[1]
+endif::with-breaking-changes[]
+	默认采用 `--abbrev-commit`。你可以使用
+	`--no-abbrev-commit` 覆盖此选项。
+
+`log.date`::
+	为 `log` 命令设置默认的日期时间模式。为 `log.date` 设置值，类似于为 `git log` 使用 `--date` 选项。详见 linkgit:git-log[1]。
++
+如果格式设置为 "auto:foo"，且正在使用分页器，则日期格式将使用 "foo"。否则将使用 "default"。
+
+`log.decorate`::
+	打印 `log` 命令显示的各个提交的 ref 名称。可取值包括：
++
+--
+`short`;; 不打印 ref 名称前缀 `refs/heads/`、`refs/tags/` 和 `refs/remotes/`。
+`full`;; 打印完整的 ref 名称（包括前缀）。
+`auto`;; 如果输出将发往终端，则按给出 `short` 时的方式显示 ref 名称；否则不显示 ref 名称。
+--
++
+这与 `git log` 的 `--decorate` 选项相同。
+
+`log.initialDecorationSet`::
+	默认情况下，`git log` 只会显示某些已知 ref 命名空间的修饰信息。如果指定为 'all'，则将所有 ref 都显示为修饰信息。
+
+`log.excludeDecoration`::
+	从日志修饰信息中排除指定模式。这类似于 `--decorate-refs-exclude` 命令行选项，但该配置项可被 `--decorate-refs` 选项覆盖。
+
+`log.diffMerges`::
+	设置在指定 `--diff-merges=on` 时使用的 diff 格式。详见 linkgit:git-log[1] 中的 `--diff-merges`。默认值为 `separate`。
+
+`log.follow`::
+	设为 `true` 时，如果只指定一个 <路径>，`git log` 的行为与使用 `--follow` 相同。此设置也受 `--follow` 的限制：无法同时跟踪多个文件，在非线性历史上的效果也不理想。设为 `merges` 时，`git log` 的行为与使用 `--follow=merges` 相同，遇到合并时会沿每个父提交分别跟踪该路径，但开销较大。
+
+`log.graphColors`::
+	一个用逗号分隔的颜色列表，可用于在 `git log --graph` 中绘制历史线。
+
+`log.graphIndent`::
+	设为 `true` 时，用 `--graph` 绘图会缩进显示为根节点的提交。默认为 true。可通过 `--[no-]graph-indent` 覆盖。
+
+`log.showRoot`::
+	如果为 true，则会将初始提交显示为一个重大的创建事件。这等价于与空树进行 diff。像 linkgit:git-log[1] 或 linkgit:git-whatchanged[1] 这样通常会隐藏根提交的工具，此时也会显示它。默认值为 true。
+
+`log.showSignature`::
+	如果为真，则使 linkgit:git-log[1]、linkgit:git-show[1] 和 linkgit:git-whatchanged[1] 默认应用 `--show-signature` 选项。
+
+`log.mailmap`::
+	如果为真，则使 linkgit:git-log[1]、linkgit:git-show[1] 和 linkgit:git-whatchanged[1] 默认应用 `--use-mailmap` 选项，否则使其默认应用 `--no-use-mailmap` 选项。默认为真。
+[]
+
+lsrefs.unborn::
+	可取“advertise”（默认）、“allow”或“ignore”。设为“advertise”时，如果客户端发送“unborn”（见 linkgit:gitprotocol-v2[5]），服务器会作出响应，并在协议 v2 的能力通告阶段声明支持此功能。“allow”同样会响应请求，但不通告此功能。例如，在无法同时更新全部节点的负载均衡服务器上，管理员可以先设置“allow”，待各节点就绪后再改为“advertise”。
+[]
+
+mailinfo.scissors::
+	设为 true 时，linkgit:git-mailinfo[1] 默认按命令行给出了 --scissors 选项来处理邮件，linkgit:git-am[1] 也因此具有相同的行为。启用后，会移除邮件正文中剪切线之前的全部内容。剪切线主要由 ">8"、"8<" 和 "-" 组成。
+[]
+
+mailmap.file::
+	补充 mailmap 文件的位置。Git 先加载仓库根目录中的默认 mailmap，再加载此变量指定的文件。补充文件可以位于仓库的子目录中，也可以位于仓库之外。参见 linkgit:git-shortlog[1] 和 linkgit:git-blame[1]。
+
+mailmap.blob::
+	类似 `mailmap.file`，但该值指向仓库中的数据对象。如果同时设置了 `mailmap.file` 和 `mailmap.blob`，Git 会解析两者，且 `mailmap.file` 中的条目优先。裸仓库中默认为 `HEAD:.mailmap`，非裸仓库中默认为空。
+[]
+
+maintenance.auto::
+	控制某些命令完成正常操作后是否运行 `git maintenance run --auto`。默认为 true。
+
+maintenance.autoDetach::
+	许多 Git 命令在向仓库写入数据后会触发自动维护。此布尔选项决定维护操作是在前台运行，还是由维护进程脱离前台后继续在后台运行。
++
+未设置时，采用 `gc.autoDetach` 的值。两项都未设置时默认为 true，表示维护进程脱离前台运行。
+
+maintenance.strategy::
+	从几种推荐策略中选择一种维护仓库。运行 `git maintenance run` 且未指定 `--task=<任务>` 参数时，此设置决定执行哪些任务。它对手动维护、自动维护和定时维护均有效，具体任务可随维护方式而变化。
++
+可以设置 `maintenance.<task>.enabled` 和 `maintenance.<task>.schedule` 来微调维护策略。显式设置的值优先于 `maintenance.strategy` 提供的默认值。
++
+可用的策略如下：
++
+* `none`：不执行任何任务。这是定时维护的默认策略。
+* `gc`：执行 `gc` 任务。
+* `geometric`：按等比数列规则重新打包，并更新辅助数据结构。此策略会清理过期的引用日志条目，以及已找不到对应目录的工作树记录。当等比打包需要将所有包合并为一个包时，会把所有不可达对象收入单独的废弃包（cruft pack），并按过期规则清理原有废弃包中的对象。
++
+此打包策略可完全替代 `gc` 策略，建议大型仓库使用。这是手动维护的默认策略。
++
+* `incremental`：侧重于分次执行小规模维护，保留所有数据。它不定时执行 `gc` 任务，而是每小时执行 `prefetch` 和 `commit-graph`，每天执行 `loose-objects` 和 `incremental-repack`，每周执行 `pack-refs`。使用此策略手动维护仓库时，执行的是 `gc` 任务。
+
+maintenance.<task>.enabled::
+	控制运行 `git maintenance run` 且未指定 `--task` 选项时，是否执行名为 `<任务>` 的维护任务。命令行只要指定了 `--task`，就会忽略这类配置值。默认只有 `maintenance.gc.enabled` 为 true。
+
+maintenance.<task>.schedule::
+	控制执行 `git maintenance run --schedule=<频率>` 时是否运行给定的 `<任务>` 任务。值必须为“hourly”、“daily”或“weekly”之一。
+
+maintenance.commit-graph.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `commit-graph` 任务。设为 0 时，`--auto` 模式不执行 `commit-graph`。负值表示每次都执行。设为正值时，如果尚未写入提交图文件的可达提交数达到 `maintenance.commit-graph.auto` 的值，就执行该任务。默认为 100。
+
+maintenance.loose-objects.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `loose-objects` 任务。设为 0 时，`--auto` 模式不执行 `loose-objects`。负值表示每次都执行。设为正值时，如果松散对象数达到 `maintenance.loose-objects.auto` 的值，就执行该任务。默认为 100。
+
+maintenance.loose-objects.batchSize::
+	此整数控制 `loose-objects` 任务在一个包文件中最多写入多少个松散对象。默认为 50000。设为 `0` 表示不设上限。
+
+maintenance.incremental-repack.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `incremental-repack` 任务。设为 0 时，`--auto` 模式不执行 `incremental-repack`。负值表示每次都执行。设为正值时，如果未纳入多包索引的包文件数达到 `maintenance.incremental-repack.auto` 的值，就执行该任务。默认为 10。
+
+maintenance.geometric-repack.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `geometric-repack` 任务。设为 0 时，`--auto` 模式不执行 `geometric-repack`。负值表示每次都执行。设为正值时，只要为维持等比数列需要合并包文件，或将要写入新包的松散对象数达到此值，就执行该任务。默认为 6700。
+
+maintenance.geometric-repack.splitFactor::
+	此整数指定等比数列的公比。详见 linkgit:git-repack[1] 的 `--geometric=` 选项。默认为 `2`。
+
+maintenance.reflog-expire.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `reflog-expire` 任务。设为 0 时，`--auto` 模式不执行 `reflog-expire`。负值表示每次都执行。设为正值时，如果 HEAD 引用日志中的过期条目数达到 `maintenance.reflog-expire.auto` 的值，就执行该任务。默认为 100。
+
+maintenance.rerere-gc.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `rerere-gc` 任务。设为 0 时，`--auto` 模式不执行 `rerere-gc`。负值表示每次都执行。设为正值时，如果预计可清理的过期条目数达到该值，就执行该任务。默认为 512。
+
+maintenance.worktree-prune.auto::
+	此整数决定 `git maintenance run --auto` 何时执行 `worktree-prune` 任务。设为 0 时，`--auto` 模式不执行 `worktree-prune`。负值表示每次都执行。设为正值时，如果可清理的工作树数量达到该值，就执行该任务。默认为 1。
+[]
+
+man.viewer::
+	指定可用来显示 'man' 格式帮助的程序。见 linkgit:git-help[1]。
+
+man.<工具>.cmd::
+	指定调用相应手册查看器的命令。该命令由 shell 执行，手册页作为参数传入（见 linkgit:git-help[1]）。
+
+man.<工具>.path::
+	覆盖用于显示 'man' 格式帮助的指定工具的路径。见 linkgit:git-help[1]。
+[]
+
+`merge.conflictStyle`::
+	指定合并时如何将冲突块写入工作区文件。默认的 “merge” 样式依次显示 +<<<<<<<+ 标记、一方的改动、`=======`
+标记、另一方的改动和 +>>>>>>>+ 标记。“diff3” 样式会在 `=======` 之前额外显示 +|||||||+
+和原始文本。“merge” 样式的冲突区域通常比 diff3 小，因为它省略原文，而且双方有部分行相同时，这些行会被移出冲突区域。“zdiff3”
+样式与 diff3 类似，但当冲突区域开头或结尾附近有双方相同的行时，还会将这些行移出冲突区域。
+
+`merge.defaultToUpstream`::
+	如果调用 merge 时没有任何提交参数，则通过使用存储在其远程跟踪分支中的最后观察值来合并为当前分支配置的上游分支。 `branch.<当前分支>.merge` 的值会被查阅，这些值命名了由 `branch.<当前分支>.remote` 命名的远程分支，然后通过 `remote.<远程仓库>.fetch` 将它们映射到相应的远程跟踪分支，并合并这些跟踪分支的顶端。默认为 true。
+
+`merge.ff`::
+	默认情况下，当合并当前提交的后裔提交时，Git 不会创建一个额外的合并提交。相反，当前分支的顶端会被快进。当设置为 "`false` "时，这个变量告诉Git在这种情况下创建一个额外的合并提交（相当于在命令行中给出 `--no-ff` 选项）。当设置为 `only` 时，只允许这种快进合并（相当于从命令行给出 `--ff-only` 选项）。
+
+`merge.verifySignatures`::
+	如果为真，等同于命令行选项 `--verify-signatures`。详见 linkgit:git-merge[1]。
+
+`merge.branchdesc`::
+	除了分支名称之外，还使用与其关联的分支描述文本填充日志消息。默认为 false。
+
+`merge.log`::
+	除了分支名称外，在日志信息中最多加入指定数量的被合并的实际提交的单行描述。 默认为 false，true 等同于 20。
+
+`merge.suppressDest`::
+	通过向这个多值配置变量添加一个匹配集成分支名称的通配符，为合并到这些集成分支计算的默认合并消息将在其标题中省略 "into <分支名>"。
++
+一个空值的元素可以用来清除以前配置项积累的globs列表。 当没有定义 `merge.suppressDest` 变量时，为了向后兼容，会使用默认值 `master`。
+[]
+
+`merge.renameLimit`::
+	合并过程中重命名检测穷举部分要考虑的文件数量。 如果未指定，默认值为 `diff.renameLimit` 的值。 如果既未指定 `merge.renameLimit` 也未指定 `diff.renameLimit`，则默认值为 7000。 如果重命名检测已关闭，则此设置无效。
+
+`merge.renames`::
+	Git是否会检测重名。 如果设置为 `false`，重名检测被禁用。如果设置为 `true`，则启用基本重名检测。 默认为 diff.renames 的值。
+
+`merge.directoryRenames`::
+	Git 是否检测目录重命名。这会影响这样一种情况在合并时的处理方式：历史的一侧向某个目录新增了文件，而该目录在历史的另一侧被重命名。可取值包括：
++
+--
+`false`;; 禁用目录重命名检测，这意味着此类新文件会保留在旧目录中。
+`true`;; 启用目录重命名检测，这意味着此类新文件会被移入新目录。
+`conflict`;; 对此类路径会报告冲突。
+--
++
+如果 `merge.renames` 为 `false`，则会忽略 `merge.directoryRenames`，并将其视为 `false`。默认值为 `conflict`。
+
+`merge.renormalize`::
+	告诉 Git，仓库中文件的规范表示形式会随时间变化（例如，较早的提交记录的文本文件使用 _CRLF_ 行尾，而较新的提交使用 _LF_ 行尾）。在这样的仓库中，对于每个需要执行三方内容合并的文件，Git 都可以在执行合并前将提交中记录的数据转换为规范形式，以减少不必要的冲突。更多信息请参阅 linkgit:gitattributes[5] 中的“合并具有不同签入/检出属性的分支”一节。
+
+`merge.stat`::
+	指定在合并结束时，在 `ORIG_HEAD` 与合并结果之间打印什么内容（如果要打印的话）。可取值包括：
++
+--
+`false`;; 不显示任何内容。
+`true`;; 显示 `git diff --diffstat --summary ORIG_HEAD`。
+`compact`;; 显示 `git diff --compact-summary ORIG_HEAD`。
+--
++
+但任何无法识别的值（例如未来版本 Git 新增的值）都会被视为 `true`，而不会触发错误。默认值为 `true`。
+
+`merge.autoStash`::
+	若设为 `true`，在操作开始前自动创建临时贮藏条目，并在操作结束后重新应用。这样即使工作区有未提交的改动也能执行合并。请谨慎使用，因为合并成功后重新应用贮藏条目时，仍可能产生难以解决的冲突。linkgit:git-merge[1] 的 `--no-autostash` 和 `--autostash` 选项可以覆盖此设置。默认为 `false`。
+
+`merge.tool`::
+	控制linkgit:git-mergetool[1]使用哪个合并工具。 下面的列表显示了有效的内置值。 任何其他值都被视为自定义的合并工具，需要定义一个相应的mergetool.<tool>.cmd变量。
+
+`merge.guitool`::
+	指定 `-g`/`--gui` 时，控制 linkgit:git-mergetool[1] 使用的合并工具。下方列出有效的内置值。其他值被视为自定义合并工具，需要定义对应的 `mergetool.<guitool>.cmd` 变量。
+
+`araxis`;;           使用 Araxis 合并（需要图形会话）
+`bc`;;               使用 Beyond Compare（需要图形会话）
+`bc3`;;              使用 Beyond Compare（需要图形会话）
+`bc4`;;              使用 Beyond Compare（需要图形会话）
+`codecompare`;;      使用代码比较（需要图形会话）
+`deltawalker`;;      使用 DeltaWalker（需要图形会话）
+`diffmerge`;;        使用 DiffMerge（需要图形会话）
+`diffuse`;;          使用 Diffuse（需要图形会话）
+`ecmerge`;;          使用 ECMerge（需要图形会话）
+`emerge`;;           使用 Emacs 的 Emerge
+`examdiff`;;         使用 ExamDiff Pro（需要图形会话）
+`guiffy`;;           使用 Guiffy 的 Diff 工具（需要图形会话）
+`gvimdiff`;;         使用 gVim（需要图形会话）和自定义布局（参见 `git help mergetool` 的 `BACKEND SPECIFIC HINTS` 部分）
+`gvimdiff1`;;        使用 gVim（需要图形会话），采用双窗格布局（本地和远程）
+`gvimdiff2`;;        使用 gVim（需要图形会话），采用 3 个面板布局（本地、合并和远程）
+`gvimdiff3`;;        使用 gVim（需要图形会话），只显示 MERGED 文件
+`kdiff3`;;           使用 KDiff3（需要图形会话）
+`meld`;;             使用带可选 `auto merge` 功能的 Meld（需要图形会话）（请参阅 `git help mergetool` 的 `配置` 部分）
+`nvimdiff`;;         使用带有自定义布局的 Neovim（请参阅 `git help mergetool` 的 `BACKEND SPECIFIC HINTS` 部分）
+`nvimdiff1`;;        使用 Neovim 的双窗格布局（本地和远程）
+`nvimdiff2`;;        使用 Neovim 的 3 个面板布局（本地、合并和远程）
+`nvimdiff3`;;        使用 Neovim，只显示合并文件
+`opendiff`;;         使用文件合并（需要图形会话）
+`p4merge`;;          使用 HelixCore P4Merge（需要图形会话）
+`smerge`;;           使用 Sublime Merge（需要图形会话）
+`tkdiff`;;           使用 TkDiff（需要图形会话）
+`tortoisemerge`;;    使用 TortoiseMerge（需要图形会话）
+`vimdiff`;;          使用自定义布局的 Vim（请参阅 `git help mergetool` 的 `后端特定提示` 部分）
+`vimdiff1`;;         使用双窗格布局（本地和远程）的 Vim
+`vimdiff2`;;         使用 Vim 的 3 个面板布局（本地、合并和远程）
+`vimdiff3`;;         使用 Vim，只显示合并后的文件
+`vscode`;;           使用 Visual Studio Code（需要图形会话）
+`winmerge`;;         使用 WinMerge（需要图形会话）
+`xxdiff`;;           使用 xxdiff（需要图形会话）
+[]
+
+`merge.verbosity`::
+	控制递归合并策略所显示的输出量。 0级除了在检测到冲突时有一个最终的错误信息外，什么都不输出。1级只输出冲突，2级输出冲突和文件变化。 5级及以上输出调试信息。 默认是第2级。 可以通过 `GIT_MERGE_VERBOSITY` 环境变量覆盖。
+
+`merge.<driver>.name`::
+	为自定义的低级合并驱动定义了一个具有可读性的名字。 详情见 linkgit:gitattributes[5]。
+
+merge.<driver>.driver::
+	定义实现自定义低级合并驱动程序的命令。详见链接 linkgit:gitattributes[5]。
+
+merge.<驱动程序>.recursive::
+	在执行共同祖先之间的内部合并时，命名一个低级别的合并驱动。 详情见 linkgit:gitattributes[5]。
+[]
+
+`mergetool.<tool>.path`::
+	覆盖给定工具的路径。如果你的工具不在 `$PATH` 中，这会很有用。
+
+`mergetool.<tool>.cmd`::
+	指定调用该 merge 工具的命令。该命令会在 shell 中求值，并可使用下列变量：`BASE` 是一个临时文件名，包含待合并文件的共同基础（如果有）；`LOCAL` 是一个临时文件名，包含当前分支上该文件的内容；`REMOTE` 是一个临时文件名，包含正在合并的分支中该文件的内容；`MERGED` 包含 merge 工具应写入成功合并结果的文件名。
+
+`mergetool.<tool>.hideResolved`::
+	允许用户为特定工具覆盖全局 `mergetool.hideResolved` 的值。完整说明见 `mergetool.hideResolved`。
+
+`mergetool.<tool>.trustExitCode`::
+	对于自定义 merge 命令，指定是否可以使用该 merge 命令的退出码来判断合并是否成功。如果未设为 true，则会检查合并目标文件的时间戳；如果文件已更新，则认为合并成功；否则会提示用户指明合并是否成功。
+
+`mergetool.meld.hasOutput`::
+	较旧版本的 `meld` 不支持 `--output` 选项。Git 会通过检查 `meld --help` 的输出来尝试检测 `meld` 是否支持 `--output`。配置 `mergetool.meld.hasOutput` 会让 Git 跳过这些检查，改用所配置的值。将 `mergetool.meld.hasOutput` 设为 `true` 会告诉 Git 无条件使用 `--output`；设为 `false` 则避免使用 `--output`。
+
+`mergetool.meld.useAutoMerge`::
+	给出 `--auto-merge` 时，`meld` 会自动合并所有无冲突部分，高亮冲突部分，并等待用户决策。将 `mergetool.meld.useAutoMerge` 设为 `true` 会告诉 Git 无条件对 `meld` 使用 `--auto-merge` 选项。将其设为 `auto` 会让 git 检测是否支持 `--auto-merge`，并仅在可用时使用该选项。值为 `false` 则完全避免使用 `--auto-merge`，这也是默认值。
+
+`mergetool.<variant>.layout`::
+	为 vimdiff 的 _<variant>_ 配置分屏窗口布局，_<variant>_ 可以是 `vimdiff`、`nvimdiff`、`gvimdiff` 中的任意一种。以 `--tool=<variant>` 启动 `git mergetool` 时（如果 `merge.tool` 已配置为 _<variant>_，也可不带 `--tool`），Git 会查阅 `mergetool.<variant>.layout` 来确定该工具的布局。如果没有对应 variant 的专用配置，则回退使用 `vimdiff` 的配置；如果这也不可用，则使用一个默认的 4 窗口布局。
+ifdef::git-mergetool[]
+要配置布局，请参见 'BACKEND SPECIFIC HINTS' 一节。
+endif::[]
+ifndef::git-mergetool[]
+要配置布局，请参见 linkgit:git-mergetool[1] 中的 'BACKEND SPECIFIC HINTS' 一节。
+endif::[]
+
+`mergetool.hideResolved`::
+	在合并期间，Git 会自动尽可能多地解决冲突，并写出 `$MERGED` 文件，在其无法解决的冲突周围保留冲突标记；`$LOCAL` 和 `$REMOTE` 通常是 Git 进行冲突解决之前的文件版本。该标志会覆盖 `$LOCAL` 和 `$REMOTE`，使 merge 工具只看到未解决的冲突。可通过 `mergetool.<tool>.hideResolved` 配置变量按工具分别配置。默认值为 `false`。
+
+`mergetool.keepBackup`::
+	执行 merge 后，带冲突标记的原始文件可保存为一个带 `.orig` 扩展名的文件。如果该变量设为 `false`，则不保留该文件。默认值为 `true`（即保留备份文件）。
+
+`mergetool.keepTemporaries`::
+	调用自定义 merge 工具时，Git 会使用一组临时文件传递给该工具。如果工具返回错误且该变量设为 `true`，则这些临时文件会被保留；否则会在工具退出后删除。默认值为 `false`。
+
+`mergetool.writeToTemp`::
+	默认情况下，Git 会在工作区中写入冲突文件的临时 `BASE`、`LOCAL` 和 `REMOTE` 版本。设为 `true` 时，Git 会尝试为这些文件使用临时目录。默认值为 `false`。
+
+`mergetool.prompt`::
+	在每次调用合并解决程序前提示，让用户有机会跳过该路径。
+
+`mergetool.guiDefault`::
+	设为 `true` 则默认使用 `merge.guitool`（等同于指定 `--gui` 参数）；设为 `auto` 则根据是否存在 `DISPLAY` 环境变量的值来选择 `merge.guitool` 或 `merge.tool`。默认值为 `false`，此时必须显式提供 `--gui` 参数才会使用 `merge.guitool`。
+[]
+
+`notes.mergeStrategy`::
+	在解决笔记冲突时，默认选择哪种合并策略。 必须是 `manual`、`ours`、`theirs`、`union` 或 `cat_sort_uniq` 之一。 默认为 `manual`。 关于每种策略的更多信息，请参见 linkgit:git-notes[1] 的 "NOTES MERGE STRATEGIES" 部分。
++
+这个设置可以通过向 linkgit:git-notes[1] 传递 `--strategy` 选项来覆盖。
+
+`notes.<name>.mergeStrategy`::
+	当进行笔记合并到 `refs/notes/<name>` 时，选择哪种合并策略。 这覆盖了更一般的 `notes.mergeStrategy`。 关于每个可用策略的更多信息，请参见 linkgit:git-notes[1] 的 "NOTES MERGE STRATEGIES" 部分。
+
+`notes.displayRef`::
+	除了由 `core.notesRef` 或 `GIT_NOTES_REF` 设置的默认值外，在使用 `git log` 系列命令显示提交信息时，还应从哪个 ref（如果使用 glob 或指定多次，则为哪些 ref）中读取注释。
++
+该设置可由 `GIT_NOTES_DISPLAY_REF` 环境变量覆盖；其值必须是一个以冒号分隔的 ref 或 glob 列表。
++
+对于不存在的 refs 将会发出警告，但是不匹配任何 refs 的 glob 会被默默地忽略。
++
+该设置可通过 linkgit:git-log[1] 系列命令的 `--no-notes` 选项禁用，也可通过这些命令接受的 `--notes=<ref>` 选项覆盖。
++
+`core.notesRef` 的实际值（可能被 `GIT_NOTES_REF` 覆盖）也会被隐式加入到要显示的 ref 列表中。
+
+`notes.rewrite.<command>`::
+	当使用 _<command>_（当前为 `amend` 或 `rebase`）重写提交时，如果该变量为 `false`，git 将不会把注释从原始提交复制到重写后的提交。默认值为 `true`。另见下文的 `notes.rewriteRef`。
++
+该设置可由 `GIT_NOTES_REWRITE_REF` 环境变量覆盖；其值必须是一个以冒号分隔的 ref 或 glob 列表。
+
+`notes.rewriteMode`::
+	在重写过程中复制注释时（参见 `notes.rewrite.<command>` 选项），用于决定如果目标提交已经有注释时该怎么做。其值必须为 `overwrite`、`concatenate`、`cat_sort_uniq` 或 `ignore` 之一。默认值为 `concatenate`。
++
+这个设置可以用 `GIT_NOTES_REWRITE_MODE` 环境变量覆盖。
+
+`notes.rewriteRef`::
+	在重写过程中复制注释时，指定应复制其注释的（完全限定）ref。也可以是 glob，此时会复制所有匹配 ref 中的注释。你也可以多次指定该配置。
++
+该项没有默认值；你必须配置此变量才能启用注释重写。将其设为 `refs/notes/commits` 可为默认的提交注释启用重写。
++
+可由 `GIT_NOTES_REWRITE_REF` 环境变量覆盖。其格式的更多说明见上文 `notes.rewrite.<command>`。
+[]
+
+pack.window::
+	命令行未指定窗口大小时，linkgit:git-pack-objects[1] 使用的窗口大小。默认为 10。
+
+pack.depth::
+	命令行未指定深度上限时，linkgit:git-pack-objects[1] 使用的最大差异链深度。默认为 50，最大允许值为 4095。
+
+pack.windowMemory::
+	命令行未指定内存上限时，linkgit:git-pack-objects[1] 的每个线程可为打包搜索窗口使用的最大内存。数值后可加“k”、“m”或“g”。未设置或显式设为 0 时不设上限。
+
+pack.compression::
+	指定包文件中对象的压缩级别，取 -1 至 9 的整数。-1 表示使用 zlib 默认值，0 表示不压缩，1 至 9 对应不同的速度与压缩大小取舍，9 最慢。未设置时使用 core.compression。如果后者也未设置，则使用 -1，即 zlib 在速度与压缩率之间取平衡的默认值（目前相当于级别 6）。
++
+修改压缩级别不会自动重新压缩所有现有对象。可向 linkgit:git-repack[1] 传入 -F 选项，强制重新压缩。
+
+pack.allowPackReuse::
+	设为 true 或“single”且已启用可达性位图时，pack-objects 会尝试原样发送有位图的包文件的部分内容。设为“multi”且有多包可达性位图时，pack-objects 会尝试从多包索引（MIDX）涵盖的所有包中复用数据进行发送。
++
+如果只有单包位图，即使 `pack.allowPackReuse` 设为“multi”，也只会复用有位图的那个包文件的部分内容。这样可降低服务器处理获取请求时的内存和 CPU 用量，但发送的包可能稍大。默认为 true。
+
+pack.island::
+	用于配置一组差异压缩岛的扩展正则表达式。详见 linkgit:git-pack-objects[1] 的“差异压缩岛（Delta Islands）”一节。
+
+pack.islandCore::
+	指定一个岛的名称，属于该岛的对象会优先打包。这相当于在包文件开头形成一个“伪包”，当用户请求该岛的对象时，有望更快地将其复制到要发送的包中。实际使用时，宜选择与仓库中最常被克隆的内容对应的岛。另见 linkgit:git-pack-objects[1] 的“差异压缩岛（Delta Islands）”一节。
+
+pack.deltaCacheSize::
+	linkgit:git-pack-objects[1] 将差异数据写入包前，可用于缓存差异数据的最大内存，单位为字节。为所有对象找到最佳匹配后，可直接使用缓存中的最终差异结果，加快写入对象的过程。在内存紧张的机器上重新打包大型仓库时，该缓存也可能严重拖慢操作，尤其是在系统开始使用交换空间时。0 表示不设上限。设为最小值 1 字节基本上等于禁用缓存。默认为 256 MiB。
+
+pack.deltaCacheLimit::
+	linkgit:git-pack-objects[1] 可缓存的单份差异数据的大小上限。为所有对象找到最佳匹配后，可直接使用缓存中的最终差异结果，加快写入对象的过程。默认为 1000，最大允许值为 65535。
+
+pack.threads::
+	指定搜索最佳差异匹配时创建的线程数。这要求 linkgit:git-pack-objects[1] 在编译时启用 pthreads 支持，否则会发出警告并忽略此选项。多线程可缩短多处理器机器上的打包时间，但差异搜索窗口所需的总内存也会随线程数成倍增加。设为 0 时，Git 自动检测 CPU 数量并据此设置线程数。
+
+pack.indexVersion::
+	指定默认的包索引版本。可设为 1 或 2：1 表示 Git 1.5.2 之前使用的旧版包索引，2 表示新版索引，可处理大于 4 GB 的包，并能在重新打包时检测已损坏的包。默认为 2。对应的包大于 2 GB 时，始终使用版本 2，忽略此配置。
++
+如果使用不支持版本 2 的 `*.idx` 文件的旧版 Git，通过非原生协议（例如“http”）克隆或获取时，可能会从对端同时复制 `*.pack` 和对应的 `*.idx` 文件，得到的仓库将无法用该旧版 Git 访问。不过，如果 `*.pack` 文件小于 2 GB，可用 linkgit:git-index-pack[1] 对该 *.pack 文件重新生成 `*.idx` 文件。
+
+pack.packSizeLimit::
+	指定包的大小上限，仅在重新打包并写入文件时生效，不影响 git:// 协议。linkgit:git-repack[1] 的 `--max-pack-size` 选项可覆盖此设置。达到上限时会分成多个包文件。
++
+此选项很少有用，可能增大磁盘总占用量，因为 Git 不会跨包存储对象差异。运行性能也可能变差：在多个包中查找对象较慢，单包可达性位图等优化也无法跨包发挥作用。
++
+如果 Git 必须直接使用较小的包文件（例如文件系统不支持大文件），此选项可能有帮助。如果只是要通过容量有限的介质传输包文件（例如装不下整个仓库的可移动介质），通常更适合先创建一个大包，再用通用的分卷工具拆分，例如 Unix 的 `split`。
++
+允许设置的最小值为 1 MiB。默认不设上限。支持常见的单位后缀 'k'、'm' 和 'g'。
+
+pack.useBitmaps::
+	设为 true 时，Git 将包写入标准输出（例如在服务器端处理获取请求）时会使用已有的包位图。默认为 true。除非要调试包位图，通常无需关闭。
+
+pack.useBitmapBoundaryTraversal::
+	设为 true 时，Git 使用实验性算法，通过位图计算可达性。该算法无需为所有待排除的顶端提交分别构建完整位图，再将它们按位求或。对于待排除的顶端提交，已有位图就将其按位或到结果中，没有就先跳过，改在遍历边界构建位图。
++
+由于此算法不会展开某些标记为 UNINTERESTING 的提交的树，Git 可能纳入多余的对象。这种不精确性与不使用位图的遍历算法一致。
++
+在许多情况下，此算法比精确算法更快，尤其是查询中待排除的一侧很少有位图覆盖时。
+
+pack.useSparse::
+	设为 true 时，'git pack-objects' 在使用 '--revs' 选项时会默认启用 '--sparse'。该算法只遍历引入新对象的路径上的树，对仅需发送少量改动的情况，计算包的速度可显著提升。但如果其中的提交包含某些直接重命名操作，包内也可能多出一些对象。默认为 `true`。
+
+pack.usePathWalk::
+	默认为 `git pack-objects` 进程启用 `--path-walk` 选项。详见 linkgit:git-pack-objects[1]。
+
+pack.preferBitmapTips::
+	指定一个引用层级（例如“refs/heads/”）。可以多次设置，以指定多个层级。选择要为哪些提交生成位图时，Git 会优先考虑这些层级下各引用的顶端提交。
++
+将此项设为 `refs/foo/`，并不保证 `refs/foo/bar` 和 `refs/foo/baz` 的顶端提交都能入选。Git 是在一系列长度不一的窗口中分别选择要建立位图的提交。
++
+在某个窗口中，如果遇到所配置的任一引用层级下的引用所指向的提交，Git 会立即优先选用该提交。
+
+pack.writeBitmaps（已弃用）::
+	`repack.writeBitmaps` 的旧名称，已弃用。
+
+pack.writeBitmapHashCache::
+	设为 true 时，如果 Git 写入位图索引，就会在其中加入“哈希缓存”区段。Git 选择差异压缩基对象时可利用此缓存，从而在有位图的对象与没有位图的对象之间找到更合适的差异表示。例如，处理获取请求时，可以将较旧的带位图包中的对象与上次垃圾回收后推送的对象匹配起来。代价是每个对象额外占用 4 字节磁盘空间。默认为 true。
++
+写入多包可达性位图时，不会重新计算名称哈希。Git 会把现有位图中已存储的名称哈希重新排到新位图中相应的位置。
+
+pack.writeBitmapLookupTable::
+	设为 true 时，如果 Git 写入位图索引，就会在其中加入“查找表”区段。借助此表，Git 可以推迟加载单个位图，直到确实需要时再加载。这对位图索引较大的仓库尤其有用。默认为 false。
+
+pack.readReverseIndex::
+	设为 true 时，Git 会读取现有的 .rev 文件（见 linkgit:gitformat-pack[5]）。设为 false 时，会在内存中重新生成反向索引。默认为 true。
+
+pack.writeReverseIndex::
+	设为 true 时，Git 每写入一个新的包文件，就会为它写入对应的 .rev 文件（见 linkgit:gitformat-pack[5]）。linkgit:git-fast-import[1] 和批量检入机制例外。默认为 true。
+[]
+
+pager.<cmd>::
+	如果值为布尔值，则控制特定 Git 子命令向终端写入输出时是否分页。其他值会启用分页，并指定该子命令使用的分页器，即 `pager.<cmd>` 的值。命令行中指定的 `--paginate` 或 `--no-pager` 优先于此设置。要为所有命令关闭分页，将 `core.pager` 或 `GIT_PAGER` 设为 `cat`。
+[]
+
+pretty.<name>::
+	为 linkgit:git-log[1] 所述的 --pretty= 格式字符串定义别名。这里定义的别名可以像内置格式一样使用。例如，运行 `git config pretty.changelog "format:* %H %s"` 后，`git log --pretty=changelog` 就等同于 `git log "--pretty=format:* %H %s"`。与内置格式同名的别名会被忽略，且不显示提示。
+[]
+
+promisor.quiet::
+	设为“true”时，为部分克隆获取额外对象时默认使用 `--quiet`。
+
+promisor.advertise::
+	设为“true”时，如果服务器使用了承诺远程仓库，就会通过“promisor-remote”能力公布这些仓库，见 linkgit:gitprotocol-v2[5]。默认为“false”，即不公布“promisor-remote”能力。
+
+promisor.sendFields::
+	用逗号或空格分隔的额外远程仓库字段名列表。服务器通过“promisor-remote”能力公布承诺远程仓库时，会一并发送这些字段名及其在服务器配置中的值，见 linkgit:gitprotocol-v2[5]。目前只支持“partialCloneFilter”和“token”。
++
+`partialCloneFilter`:: 指定该远程仓库使用的部分克隆过滤器。
++
+`token`:: 指定该远程仓库的认证令牌。
++
+如果列表中包含某个字段名，而且服务器上的“remote.foo.<field-name>”配置变量有非空值，则服务器在公布承诺远程仓库“foo”时也会发送该字段名和值。
++
+此列表仅在配置变量“promisor.advertise”设为“true”时生效。无论列表如何设置，都会公布“name”和“url”字段。
+
+promisor.acceptFromServer::
+	控制客户端接受服务器通过“promisor-remote”协议能力公布的哪些承诺远程仓库。接受某个承诺远程仓库，表示客户端同意服务器在响应“fetch”和“clone”请求时，省略可从该承诺远程仓库按需获取的对象。
++
+此选项不会在客户端配置中自动创建新的远程仓库。它允许客户端在当前操作中信任已配置的远程仓库，也允许更新其字段（需设置 `promisor.storeFields`，且该远程仓库已在本地配置）。要让 Git 根据服务器的通告自动创建并保存新的远程仓库配置，请使用 `promisor.acceptFromServerUrl`。
++
+可选值如下：
++
+* `none`（默认）：不接受服务器公布的任何承诺远程仓库。
++
+* `knownUrl`：客户端只接受已在本地配置，且名称和 URL 都与服务器公布的值一致的承诺远程仓库。此选项比 `all` 或 `knownName` 安全，应尽可能优先使用。
++
+* `knownName`：客户端接受已在本地配置、且与服务器公布的名称相同的承诺远程仓库。此选项安全性较低，可用于确信服务器和客户端都不会调换名称和 URL 的企业环境。
++
+* `all`：客户端接受服务器公布的所有承诺远程仓库。此选项的安全性最低，只应在完全可信的环境中使用。
++
+名称和 URL 的比较区分大小写。协议细节见 linkgit:gitprotocol-v2[5]。
+
+promisor.acceptFromServerUrl::
+	指定通配模式，决定客户端可对服务器公布的哪些 URL 采取后续操作。即使 `promisor.acceptFromServer` 设为默认值 `none`，只要 URL 匹配，客户端就会接受所公布的远程仓库作为承诺远程仓库，还可能自动为其创建远程仓库配置，并自动接受服务器发来的字段更新（如认证令牌）。
++
+此选项可在配置文件中出现多次。服务器公布的 URL 只要匹配 Git 读取的 _任一_ 配置文件中为此选项指定的 _任一_ 通配模式，就会被接受。
++
+同时设置 `promisor.acceptFromServer` 和 `promisor.acceptFromServerUrl` 时，先检查 `promisor.acceptFromServerUrl`。如果匹配的模式使客户端接受远程仓库，就不再考虑 `promisor.acceptFromServer`。接受的情形包括自动配置未知远程仓库，或在某个已知远程仓库的 URL 既符合本地配置又符合允许列表时接受其字段更新。如果 `promisor.acceptFromServerUrl` 中没有模式使客户端接受该仓库，则由 `promisor.acceptFromServer` 决定。
++
+即使公布的 URL 匹配 `promisor.acceptFromServerUrl` 中的模式，只要客户端已有同名的远程仓库，且配置的 URL 与公布的 URL 不同，就 _不会_ 通过 `promisor.acceptFromServerUrl` 接受该仓库。这样可防止服务器在用户不知情的情况下改变现有远程仓库指向的 URL。（规则较宽松的 `promisor.acceptFromServer=all` 或 `=knownName` 仍可能接受该仓库，详见相应选项的说明。）
++
+使用这些模式时 _务必_ 谨慎：`*` 可匹配 URL 主机部分或路径部分内任意长度的字符序列，但不能跨越两部分的边界。匹配范围过宽会带来重大安全风险，因为匹配某个 URL 就允许服务器自动配置新远程仓库、更新已知远程仓库的字段（如认证令牌），无需再次确认。为尽量降低风险，请遵循以下原则：
++
+--
+1. 模式应以安全的协议方案开头，如 `https://` 或 `ssh://`。
++
+2. 只允许其 _全部_ 内容均由你控制且可信的域名或路径。对 `github.com`、`gitlab.com` 等共享托管平台尤其要谨慎。`https://gitlab.com/*` 这样的宽泛模式会信任整个平台上的所有仓库，很危险。务必将模式限定到自己的组织或命名空间，如 `https://gitlab.com/your-org/*`。
++
+3. 切勿在域名末尾使用通配符。例如，`https://cdn.your-org.com/*` 可能是安全的，`https://cdn.your-org.com*/*` 却有重大风险，因为它也会匹配 `https://cdn.your-org.com.hacker.net/repo`。
++
+4. 在域名开头使用通配符也要谨慎。主机部分的 `*` 虽然无法跨到路径部分，`https://*.example.com/*` 这样的模式仍会匹配任意子域名。在共享托管平台上尤其危险，例如 `https://*.github.io/*` 会信任整个平台上每个用户的站点。
+--
++
+匹配前，会对公布的 URL 和模式分别进行规范化：协议方案和主机名转为小写，尽可能解码百分号编码的字符，并解析 `..` 等路径段。端口也必须完全相同（例如 `https://example.com:8080/*` 不匹配端口为 9999 的 URL）。匹配时忽略 URL 中的用户名和密码。不建议在 URL 中嵌入凭证，强烈建议通过 `promisor-remote` 能力的 `token` 字段传递认证令牌。
++
+可在通配模式前加上远程仓库名称和等号（例如 `cdn=https://cdn.example.com/*`）。这样，接受的远程仓库就会以该名称保存。如果省略此前缀，Git 会将 URL 转换为可安全使用的名称，再冠以 `promisor-auto-` 前缀，自动生成远程仓库名。
++
+如果所选名称已由指向其他 URL 的远程仓库使用，Git 会在名称后加上数字后缀（如 `-1`、`-2`），以免覆盖现有配置。应避免频繁出现这种情况，后缀数字过大时 Git 会拒绝接受远程仓库。无论如何，服务器最初公布的名称都记录在 `remote.<name>.advertisedAs` 配置变量中，供跟踪和调试使用。
++
+接受承诺远程仓库对安全性的影响见 `promisor.acceptFromServer`。协议细节见 linkgit:gitprotocol-v2[5]。
+
+promisor.checkFields::
+	用逗号或空格分隔的额外远程仓库字段名列表。在接受承诺远程仓库之前，客户端会检查服务器发送的这些字段值是否与本地配置一致。目前只支持“partialCloneFilter”和“token”。
++
+对于某个公布的承诺远程仓库（如“foo”），要检查其中一个字段（如“token”），须同时满足以下三个条件才算通过：
++
+--
+1. 必须已设置对应的本地配置项（例如 `remote.foo.token`）。
+2. 服务器必须公布远程仓库“foo”的“token”字段。
+3. 本地配置的 `remote.foo.token` 必须与服务器公布的“token”字段值完全相同。
+--
++
+`promisor.checkFields` 中列出的任一字段只要有一项条件不满足，客户端就会拒绝公布的远程仓库“foo”。
++
+检查“partialCloneFilter”可确保服务器使用的过滤器符合客户端预期，防止过滤行为不一致。检查“token”可验证认证凭证是否符合预期。
++
+比较字段值时区分大小写。
++
+无论此项如何设置，始终按 `promisor.acceptFromServer` 策略检查“name”和“url”字段。
++
+服务器应设置配置变量 `promisor.sendFields`，以便通过“promisor-remote”能力传递字段名和值。只有在 `promisor.acceptFromServer` 未设为“None”时才会检查这些字段。若设为“None”，此项配置不生效。见 linkgit:gitprotocol-v2[5]。
+
+promisor.storeFields::
+	用逗号或空格分隔的额外远程仓库字段名列表。客户端接受某个公布的远程仓库后，会把通告中这些字段的值保存到本地配置，再重新加载远程仓库配置。目前只支持“partialCloneFilter”和“token”。
++
+例如，服务器为远程仓库“foo”公布了“partialCloneFilter=blob:limit=20k”。如果客户端接受该仓库，就会把“blob:limit=20k”保存为配置变量“remote.foo.partialCloneFilter”的值。
++
+如果公布的新值与客户端已有的字段值相同，则不修改客户端配置。
++
+保存新值时，会向标准错误输出一条消息通知用户。
++
+出于安全考虑，如果客户端尚未配置该远程仓库，就不会为其保存任何内容。此选项在任何情况下都不会创建新的远程仓库或保存 URL。
++
+保存部分克隆过滤器前，会先解析并验证其有效性。验证失败时会发出警告，并跳过保存。
++
+保存令牌前，会检查其中是否包含控制字符。如果包含，就发出警告，并跳过保存。
+[]
+
+protocol.allow::
+	为没有显式策略（`protocol.<name>.allow`）的协议指定默认策略。未设置时，已知安全的协议（http、https、git、ssh）默认使用 `always`，已知危险的协议（ext）默认使用 `never`，其他协议（包括 file）默认使用 `user`。支持以下策略：
++
+--
+
+* `always`：始终允许使用该协议。
+
+* `never`：禁止使用该协议。
+
+* `user`：仅在 `GIT_PROTOCOL_FROM_USER` 未设置或其值为 1 时允许使用该协议。如果希望用户可以直接使用协议，但禁止无用户输入时执行 clone、fetch 或 push 的命令使用它（例如递归初始化子模块），应选用此策略。
+
+--
+
+protocol.<name>.allow::
+	指定 clone、fetch 和 push 命令使用协议 `<名称>` 时采用的策略。可用策略见上文 `protocol.allow`。
++
+Git 目前使用以下协议名称：
++
+--
+  - `file`：基于本地文件的路径，包括 `file://` URL 和本地路径
+
+  - `git`：通过直接 TCP 连接（若配置了代理则通过代理）使用的匿名 Git 协议
+
+  - `ssh`：通过 SSH 使用 Git，包括 `host:path`、`ssh://` 等语法。
+
+  - `http`：通过 HTTP 使用 Git，包括智能 HTTP 和哑 HTTP。此项 _不_ 包括 `https`；若要同时配置两者，必须分别设置。
+
+  - 外部辅助程序以其协议命名（例如，使用 `hg` 来允许 `git-remote-hg` 辅助程序）
+--
+
+protocol.version::
+	设置后，客户端会尝试使用指定版本的协议与服务器通信。如果服务器不支持该版本，则退回版本 0。未设置时默认为 `2`。支持以下版本：
++
+--
+
+* `0`：最初的传输协议。
+
+* `1`：在原始传输协议的基础上，为服务器的初始响应添加版本字符串。
+
+* `2`：传输协议第 2 版，见 linkgit:gitprotocol-v2[5]。
+
+--
+[]
+
+pull.ff::
+	将当前提交的后代提交合并进来时，Git 默认直接快进当前分支的顶端，无需额外创建合并提交。设为 `false` 时，Git 在这种情况下也会创建合并提交，相当于在命令行指定 `--no-ff`。设为 `only` 时，只允许这类快进合并，相当于指定 `--ff-only`。拉取时，此设置优先于 `merge.ff`。
+
+pull.rebase::
+	设为 true 时，运行“git pull”会把当前分支变基到获取的分支上，取代默认的合并操作（合入默认远程仓库的默认分支）。要按分支设置，见“branch.<name>.rebase”。
++
+设为 `merges`（或简写 'm'）时，向 'git rebase' 传入 `--rebase-merges`，使本地合并提交也参与变基，详见 linkgit:git-rebase[1]。
++
+设为 `interactive`（或简写 'i'）时，以交互模式执行变基。
++
+*注意*：这可能是一个危险操作；除非你理解其影响，否则不要使用（详见 linkgit:git-rebase[1]）。
+
+pull.octopus::
+	同时拉取多个分支时使用的默认合并策略。
+
+pull.autoStash::
+	设为 true 时，操作开始前会自动将本地更改临时贮藏起来，操作结束后再恢复。若“git pull”使用变基，此选项尤为方便：合并式拉取可以保留不妨碍合并的本地更改，而变基式拉取遇到任何本地更改都会拒绝执行。
++
+若设置了 `pull.autostash`（无论是 true 还是 false），就会忽略 `merge.autostash` 和 `rebase.autostash`。若完全未设置 `pull.autostash`，则根据 `pull.rebase` 的值使用 `merge.autostash` 或 `rebase.autostash`。命令行选项 `--[no-]autostash` 可以覆盖此行为。
+
+pull.twohead::
+	拉取单个分支时使用的默认合并策略。
+[]
+
+`push.autoSetupRemote`::
+	若设为 `true`，当当前分支尚无上游跟踪分支时，默认 push 会假定带上 `--set-upstream`；该选项在 `push.default` 为 `simple`、`upstream` 和 `current` 时生效。若你希望新分支默认推送到默认远程（类似 `push.default=current` 的行为），同时又希望设置上游跟踪关系，则此选项很有用。最可能受益的工作流是 `simple` 的集中式工作流：期望所有分支在远程都有同名分支。
+
+`push.default`::
+	定义在未提供 refspec（无论来自命令行、配置或其他来源）时 `git push` 应采取的动作。不同取值适合不同工作流；例如在纯集中式工作流（即 fetch 源与 push 目的地相同）中，`upstream` 可能是你想要的。可能取值包括：
++
+--
+`nothing`;;
+除非给出 refspec，否则不推送任何内容（报错退出）。这主要面向希望始终显式指定以避免失误的人。
+
+`current`;;
+推送当前分支，以更新接收端上同名分支。适用于集中式与非集中式工作流。
+
+`upstream`;;
+将当前分支推送回通常会把更改合入当前分支的那个分支（即 `@{upstream}`）。仅当你推送到的仓库与通常拉取的仓库相同（即集中式工作流）时，此模式才有意义。
+
+`tracking`;;
+这是 `upstream` 的已弃用同义词。
+
+`simple`;;
+将当前分支推送到远程上的同名分支。
++
+该模式要求推送目标远程仓库已知。当推送回通常拉取所用的同一远程时，当前分支还必须有一个同名的上游跟踪分支。
++
+自 Git 2.0 起该模式为默认，且对新手来说是最安全的选择。
+
+`matching`;;
+推送两端同名的所有分支。这会让你推送到的仓库记住将被推送出去的分支集合（例如，如果你总是把 `maint` 和 `master` 推送到那里而不推送其他分支，那么该远程仓库将拥有这两个分支，你本地的 `maint` 与 `master` 将被推送过去）。
++
+要有效使用此模式，你必须在运行 `git push` 之前确保你要推送的 _所有_ 分支都已准备就绪，因为该模式的核心就是让你一次性推送所有分支。如果你通常只完成一个分支的工作并推送结果，而其他分支仍未完成，那么此模式不适合你。此外，此模式也不适合推送到共享的中央仓库，因为其他人可能会在其中新增分支，或在你控制之外更新现有分支的末端。
++
+这曾经是默认值，但自 Git 2.0 起不再如此（新的默认值为 `simple`）。
+
+--
+
+`push.followTags`::
+	若设为 true，则默认启用 `--follow-tags`。你可以在推送时指定 `--no-follow-tags` 覆盖此配置。
+
+`push.gpgSign`::
+	可设为布尔值或字符串 `if-asked`。值为 true 时，所有推送都会进行 GPG 签名，效果等同于向 linkgit:git-push[1] 传入 `--signed`。值为 `if-asked` 时，若服务器支持则对推送进行签名，效果等同于向 `git push` 传入 `--signed=if-asked`。值为 false 可覆盖来自更低优先级配置文件的设置。命令行显式标志总会覆盖此配置选项。
+
+`push.pushOption`::
+	当命令行未给出任何 `--push-option=<option>` 参数时，`git push` 的行为就像为本变量中的每个 _<option>_ 都提供了 `--push-option=<option>` 一样。
++
+这是一个多值变量。可在更高优先级的配置文件（例如仓库中的 `.git/config`）中设置空值，以清除从较低优先级配置文件（例如 `$HOME/.gitconfig`）继承的值。
++
+----
+
+例如：
+
+/etc/gitconfig
+  push.pushoption = a
+  push.pushoption = b
+
+~/.gitconfig
+  push.pushoption = c
+
+repo/.git/config
+  push.pushoption =
+  push.pushoption = b
+
+这将导致只剩下 b（a 和 c 被清除）。
+
+----
+
+`push.recurseSubmodules`::
+	可以是 `check`、`on-demand`、`only` 或 `no`，其行为与 `push --recurse-submodules` 相同。若未设置，则默认使用 `no`，除非设置了 `submodule.recurse`（此时值为 `true` 表示 `on-demand`）。
+
+`push.useForceIfIncludes`::
+	若设为 `true`，等同于在命令行中为 linkgit:git-push[1] 指定 `--force-if-includes` 选项。在 push 时添加 `--no-force-if-includes` 会覆盖此配置。
+
+`push.negotiate`::
+	若设为 `true`，则在客户端和服务器尝试找出共同提交的多轮协商过程中，尝试减小发送的 packfile 大小。若为 `false`，Git 将仅依赖服务器的 ref 通告来查找共同提交。
+
+`push.useBitmaps`::
+	若设为 `false`，则即使 `pack.useBitmaps` 为 `true`，也会禁用 `git push` 对 bitmap 的使用，但不会 阻止其他 git 操作使用 bitmap。默认值为 `true`。
+[]
+
+rebase.backend::
+	rebase 默认使用的后端。可选值为 `apply` 或 `merge`。将来如果 'merge' 后端获得 'apply' 后端剩余的全部能力，该设置可能会变得无用。
+
+rebase.stat::
+	是否显示自上次变基以来上游更改的差异统计。默认为 false。
+
+rebase.autoSquash::
+	如果设为 true，则在交互模式下默认启用 linkgit:git-rebase[1] 的 `--autosquash` 选项。可用 `--no-autosquash` 覆盖。
+
+rebase.autoStash::
+	当设为 true 时，会在操作开始前自动创建一个临时 stash 条目，并在操作结束后重新应用它。这意味着你可以在脏工作区上运行 rebase。不过请谨慎使用：成功 rebase 之后最后一次应用 stash 可能会导致并不简单的冲突。该选项可由 linkgit:git-rebase[1] 的 `--no-autostash` 和 `--autostash` 选项覆盖。默认值为 false。
+
+rebase.updateRefs::
+	如果设为 true，则默认启用 `--update-refs` 选项。
+
+rebase.missingCommitsCheck::
+	如果设为 "warn"，当某些提交被移除时（例如删除了一行），`git rebase -i` 会打印警告，但 rebase 仍会继续。如果设为 "error"，则会打印前述警告并停止 rebase，此时可使用 `git rebase --edit-todo` 来纠正错误。如果设为 "ignore"，则不做检查。若要在不产生警告或错误的情况下丢弃某个提交，请在 todo 列表中使用 `drop` 命令。默认值为 "ignore"。
+
+rebase.instructionFormat::
+	一个按 linkgit:git-log[1] 所规定的格式字符串，用于交互式 rebase 期间的 todo 列表。该格式会自动在前面附加提交哈希。
+
+rebase.abbreviateCommands::
+	如果设为 true，`git rebase` 会在 todo 列表中使用缩写命令名，结果类似于：
++
+-------------------------------------------
+p deadbee 本次提交的一行说明
+p fa1afe1 下一次提交的一行说明
+...
+-------------------------------------------
++
+而不是：
++
+-------------------------------------------
+pick deadbee 本次提交的一行说明
+pick fa1afe1 下一次提交的一行说明
+...
+-------------------------------------------
++
+默认值为 false。
+
+rebase.rescheduleFailedExec::
+	自动重新安排执行失败的 `exec` 命令。这只有在交互模式下（或提供了 `--exec` 选项时）才有意义。其效果与指定 `--reschedule-failed-exec` 选项相同。
+
+rebase.forkPoint::
+	如果设为 false，则默认启用 `--no-fork-point` 选项。
+
+rebase.rebaseMerges::
+	是否以及如何默认设置 `--rebase-merges` 选项。可以是 `rebase-cousins`、`no-rebase-cousins`，或布尔值。设为 true 或 `no-rebase-cousins` 等同于 `--rebase-merges=no-rebase-cousins`；设为 `rebase-cousins` 等同于 `--rebase-merges=rebase-cousins`；设为 false 等同于 `--no-rebase-merges`。在命令行上传递 `--rebase-merges`（无论是否带参数）都会覆盖任何 `rebase.rebaseMerges` 配置。
+
+rebase.maxLabelLength::
+	根据提交主题生成标签名时，会将名称截断到此长度。默认情况下，名称会被截断到略小于 `NAME_MAX` 的长度（以便例如为相应的松散 ref 写入 `.lock` 文件）。
+[]
+
+receive.advertiseAtomic::
+	默认情况下，git-receive-pack 会向客户端公布支持原子推送。如果不希望公布此能力，可将此变量设为 false。
+
+receive.advertisePushOptions::
+	设为 true 时，git-receive-pack 会向客户端公布支持推送选项。默认为 false。
+
+receive.autogc::
+	默认情况下，git-receive-pack 从 git-push 接收数据并更新引用后，会运行“git maintenance run --auto”。将此变量设为 false 可禁用此行为。
+
+receive.certNonceSeed::
+	将此变量设为字符串后，`git receive-pack` 会接受 `git push --signed`，并用该字符串作为 HMAC 密钥来保护用于验证推送的随机数（nonce）。
+
+receive.certNonceSlop::
+	`git push --signed` 发送推送证书时，如果证书中的随机数是为同一仓库提供服务的 receive-pack 在指定秒数之内签发的，就通过环境变量 `GIT_PUSH_CERT_NONCE` 将证书中的随机数传给钩子，而非当前 receive-pack 要求发送方提供的随机数。这能简化 `pre-receive` 和 `post-receive` 中的检查：钩子只需确认 `GIT_PUSH_CERT_NONCE_STATUS` 为 `OK`，就可决定接受证书，不必再读取 `GIT_PUSH_CERT_NONCE_SLOP` 来判断随机数已过期多少秒。
+
+receive.fsckObjects::
+	设为 true 时，git-receive-pack 会检查接收到的所有对象。检查内容见 `transfer.fsckObjects`。默认为 false。若未设置，则采用 `transfer.fsckObjects` 的值。
+
+receive.fsck.<msg-id>::
+	作用与 `fsck.<msg-id>` 相同，供 linkgit:git-receive-pack[1] 使用，而 linkgit:git-fsck[1] 使用前者。详见 `fsck.<msg-id>` 的说明。
+
+receive.fsck.skipList::
+	作用与 `fsck.skipList` 相同，供 linkgit:git-receive-pack[1] 使用，而 linkgit:git-fsck[1] 使用前者。详见 `fsck.skipList` 的说明。
+
+receive.keepAlive::
+	指定 `--quiet` 时，`receive-pack` 收到客户端的包之后，在处理期间可能不产生任何输出，导致某些网络断开 TCP 连接。设置此选项后，如果 `receive-pack` 在这一阶段有 `receive.keepAlive` 秒没有传输数据，就会发送一个简短的保活包。默认为 5 秒。设为 0 可完全禁用保活。
+
+receive.unpackLimit::
+	若一次推送收到的对象数低于此上限，会将其解包为松散对象文件。若达到或超过上限，则先补齐差异对象所缺的基对象，再以包文件形式保存。直接保存收到的包可缩短推送操作耗时，在较慢的文件系统上尤为明显。未设置时使用 `transfer.unpackLimit` 的值。
+
+receive.maxInputSize::
+	如果收到的包数据流大于此上限，git-receive-pack 会报错并拒收包文件。未设置或设为 0 表示不限大小。
+
+receive.denyDeletes::
+	设为 true 时，git-receive-pack 会拒绝删除引用的更新，可用来禁止通过推送删除引用。
+
+receive.denyDeleteCurrent::
+	设为 true 时，git-receive-pack 会拒绝删除非裸仓库中当前检出分支的引用更新。
+
+receive.denyCurrentBranch::
+	设为 true 或“refuse”时，git-receive-pack 会拒绝更新非裸仓库中当前检出的分支。这类推送会使 HEAD 与索引和工作树失去同步，可能有危险。设为“warn”会向标准错误输出警告，但仍接受推送。设为 false 或“ignore”会直接接受，不显示消息。默认为“refuse”。
++
+还可设为“updateInstead”，此时推送到当前分支会一并更新工作树。此选项适用于同步两个工作目录，其中一端不便通过 SSH 交互访问（例如运行中的网站，因此要求工作目录干净）。在虚拟机中开发、需要在不同操作系统上测试和修复代码时，这种模式也很有用。
++
+默认情况下，只要工作树或索引与 HEAD 有任何差异，“updateInstead”就会拒绝推送。可使用 `push-to-checkout` 钩子自定义此行为。见 linkgit:githooks[5]。
+
+receive.denyNonFastForwards::
+	设为 true 时，git-receive-pack 会拒绝非快进的引用更新，即使强制推送也无法进行此类更新。初始化共享仓库时会设置此变量。
+
+receive.hideRefs::
+	作用与 `transfer.hideRefs` 相同，但只对 `receive-pack` 生效，因此只影响推送。使用 `git push` 更新或删除隐藏引用均会遭到拒绝。
+
+receive.procReceiveRefs::
+	多值变量，为 `receive-pack` 中的命令指定要匹配的引用前缀。匹配前缀的命令交由外部钩子“proc-receive”执行，代替内部函数 `execute_commands`。若未定义此变量，则不使用“proc-receive”钩子，所有命令均由内部函数 `execute_commands` 执行。
++
+例如，若设为“refs/for”，推送到“refs/for/master”等引用时，不会创建或更新名为“refs/for/master”的引用，但可能通过“proc-receive”钩子直接创建或更新拉取请求。
++
+可以在值的开头加上修饰符，按操作筛选命令：创建 (a)、修改 (m)、删除 (d)。修饰符中可以包含 `!`，表示排除该引用前缀。例如：
++
+	git config --system --add receive.procReceiveRefs ad:refs/heads
+	git config --system --add receive.procReceiveRefs !:refs/heads
+
+receive.updateServerInfo::
+	设为 true 时，git-receive-pack 从 git-push 接收数据并更新引用后，会运行 git-update-server-info。
+
+receive.shallowUpdate::
+	设为 true 时，如果新引用需要新的浅层根提交，允许更新 .git/shallow。否则拒绝这些引用。
+[]
+
+reftable.blockSize::
+	reftable 后端写入的块大小，以字节为单位。块大小由写入方决定，无须为 2 的幂。由于引用不能跨块，块大小必须大于仓库中最长的引用名或日志条目。
++
+建议选择虚拟内存系统或文件系统易于处理的 2 的幂，如 4 kB 或 8 kB。较大的块（如 64 kB）可改善压缩效果，但读取时的开销可能增加。
++
+每块最大为 `16777215` 字节（15.99 MiB）。默认为 `4096` 字节（4 kB）。设为 `0` 表示使用默认值。
+
+reftable.restartInterval::
+	指定创建重启点的间隔。reftable 后端在创建文件时确定这些位置。小块（4k 或 8k）可能适合每 16 条记录设置一个重启点，大块（64k）可能适合每 64 条记录设置一个。
++
+重启点越密，前缀压缩的效果越差，重启表也占用更多空间，两者都会增大文件。
++
+重启点越稀疏，前缀压缩就越有效，整个文件就越小，但读取方在二分查找后需要顺序遍历更多记录，开销会增加。
++
+每块最多支持 `65535` 个重启点。
++
+默认每 16 条记录创建一个重启点。设为 `0` 表示使用默认值。
+
+reftable.indexObjects::
+	指定 reftable 后端是否写入对象块。对象块提供从对象 ID 到指向该对象的各个引用的反向映射。
++
+默认为 `true`。
+
+reftable.geometricFactor::
+	reftable 后端每次向栈中追加一张新表时都会自动压实，使栈中只保留少量表。为此，后端让各表的大小按几何级数增长。
++
+默认的增长因子为 2，即任一表的下一个更大的表至少是其两倍大。支持的最大因子为 256。
+
+reftable.lockTimeout::
+	reftable 后端每次向栈中追加新表时，都必须先锁定中央的“tables.list”文件，才能更新它。此设置决定锁已由其他进程持有时，当前进程愿意等多久。0 表示不重试，-1 表示无限重试。默认为 100（即最多重试 100 毫秒）。
+[]
+
+remote.pushDefault::
+	默认推送到的远程仓库。对所有分支优先于 `branch.<name>.remote`；某个分支若设置了 `branch.<name>.pushRemote`，则以该分支的设置为准。
+
+remote.<name>.url::
+	远程仓库的 URL。见 linkgit:git-fetch[1] 或 linkgit:git-push[1]。可以为同一个远程仓库配置多个 URL：获取时使用第一个，推送时使用全部（前提是未设置 `remote.<name>.pushurl`）。设为空字符串会清空 URL 列表，从而可以覆盖之前的配置。
+
+remote.<name>.pushurl::
+	远程仓库的推送 URL。见 linkgit:git-push[1]。如果配置了 `pushurl`，推送时会使用它而非 `remote.<name>.url`。可以配置多个推送 URL，推送时将发往所有这些地址。设为空字符串会清空 URL 列表，从而可以覆盖之前的配置。
+
+remote.<name>.proxy::
+	对于需要 curl 的远程仓库（使用 http、https 或 ftp），指定访问该仓库时所用代理的 URL。设为空字符串可为该仓库禁用代理。
+
+remote.<name>.proxyAuthMethod::
+	对于需要 curl 的远程仓库（使用 http、https 或 ftp），指定向代理进行认证的方法。代理地址通常由 `remote.<name>.proxy` 设置。见 `http.proxyAuthMethod`。
+
+remote.<name>.fetch::
+	linkgit:git-fetch[1] 默认使用的引用规范集合。见 linkgit:git-fetch[1]。
+
+remote.<name>.push::
+	linkgit:git-push[1] 默认使用的引用规范集合。见 linkgit:git-push[1]。
+
+remote.<name>.mirror::
+	设为 true 时，向该远程仓库推送相当于在命令行指定 `--mirror`。
+
+remote.<name>.skipDefaultUpdate::
+	`remote.<name>.skipFetchAll` 的旧名称，已弃用。若配置文件中两者的值不同，则以最后出现的值为准。
+
+remote.<name>.skipFetchAll::
+	设为 true 时，使用 linkgit:git-fetch[1] 或 linkgit:git-remote[1] 的 `update` 子命令进行更新时会跳过此远程仓库，`git maintenance` 的预获取任务也会忽略它。
+
+remote.<name>.receivepack::
+	推送时默认在远程端运行的程序。见 linkgit:git-push[1] 的 --receive-pack 选项。
+
+remote.<name>.uploadpack::
+	获取时默认在远程端运行的程序。见 linkgit:git-fetch-pack[1] 的 --upload-pack 选项。
+
+remote.<name>.tagOpt::
+	设为 --no-tags 时，从远程仓库 <name> 获取时不自动跟随标签。设为 --tags 时，即使从远程分支顶端无法到达某个标签，也会获取该仓库的全部标签。在命令行向 linkgit:git-fetch[1] 传入相应选项可覆盖此设置。见 linkgit:git-fetch[1] 的 --tags 和 --no-tags 选项。
+
+remote.<name>.vcs::
+	设为 <vcs> 时，Git 将使用 git-remote-<vcs> 辅助程序与该远程仓库交互。
+
+remote.<name>.prune::
+	设为 true 时，从该远程仓库获取时默认也会删除与远程已删除的引用对应的远程跟踪引用，相当于在命令行指定 `--prune`。此项优先于 `fetch.prune`。
+
+remote.<name>.pruneTags::
+	设为 true 时，如果已经通过 `remote.<name>.prune`、`fetch.prune` 或 `--prune` 启用清理，那么从该远程仓库获取时，默认也会删除远程已不存在的本地标签。此项优先于 `fetch.pruneTags`。
++
+另见 `remote.<name>.prune` 及 linkgit:git-fetch[1] 的“剪枝”一节。
+
+remote.<name>.promisor::
+	设为 true 时，将从该远程仓库获取承诺提供的对象。
+
+remote.<name>.advertisedAs::
+	服务器通过 `promisor-remote` 协议能力公布承诺远程仓库，客户端据此自动配置该仓库时，会用此变量保存服务器最初公布的名称（见 `promisor.acceptFromServerUrl`）。此项供查看、跟踪和调试使用，通常无需手动修改或创建。
+
+remote.<name>.partialclonefilter::
+	从该承诺远程仓库获取时使用的过滤器。修改或清除此值只影响对新提交的获取。对于本地对象库中已有的提交，要重新获取其关联对象，请使用 linkgit:git-fetch[1] 的 `--refetch` 选项。
+
+remote.<name>.serverOption::
+	从该远程仓库获取时使用的默认服务器选项。可在命令行通过 `--server-option=` 参数覆盖。
++
+这是一个多值变量。可在更高优先级的配置文件（例如仓库中的 `.git/config`）中设置空值，以清除从较低优先级配置文件（例如 `$HOME/.gitconfig`）继承的值。
+
+remote.<name>.negotiationRestrict::
+	`git fetch` 与此远程仓库协商时，只在“have”行中列出从匹配指定模式的引用可达的提交。此多值配置项的作用与命令行选项 `--negotiation-restrict` 相同。
++
+每个值可以是确切的引用名（如 `refs/heads/release`）或通配模式（如 `refs/heads/release/*`）。模式语法与 `--negotiation-restrict` 相同。
++
+这些配置值是命令行选项 `--negotiation-restrict` 的默认值。如果在命令行指定了 `--negotiation-restrict` 或其别名 `--negotiation-tip`，则不使用这些配置值。
++
+如果启用了 `push.negotiate`，这些值也会影响 `git push` 期间的协商。
++
+空值表示忽略此前的所有值，可用来清空从较大作用域的配置继承的列表。
+
+remote.<name>.negotiationInclude::
+	`git fetch` 与此远程仓库协商时，客户端会公布本地已有的一批提交。如果仓库有大量引用，这份“have”列表可能被截断。视历史结构而定，漏掉某些引用的代价可能很高。此多值配置项可以指定引用、提交哈希值或匹配引用名的通配模式。在与该远程仓库协商获取时，指定的提交或引用顶端总会作为“have”提交发送。
++
+每个值可以是确切的引用名（如 `refs/heads/release`）、提交哈希值或通配模式（如 `refs/heads/release/*`）。模式语法与 `--negotiation-include` 相同。
++
+这些配置值是命令行选项 `--negotiation-include` 的默认值。如果在命令行指定了 `--negotiation-include`，则不使用这些配置值。
++
+此选项在常规协商过程的基础上追加提交：协商算法仍会运行并公布它选出的提交，此外还会无条件发送匹配 `remote.<name>.negotiationInclude` 的引用顶端。
++
+如果启用了 `push.negotiate`，这些值也会影响 `git push` 期间的协商。
++
+空值表示忽略此前的所有值，可用来清空从较大作用域的配置继承的列表。
+
+remote.<name>.followRemoteHEAD::
+	使用该远程仓库的默认引用规范获取时，此设置决定如何处理远程 `HEAD` 与本地符号引用 `remotes/<名称>/HEAD` 之间的差异。此项优先于 `fetch.followRemoteHEAD`。可用值见 `fetch.followRemoteHEAD` 的说明。
++
+除 `fetch.followRemoteHEAD` 支持的值外，还可设为“warn-if-not-`$branch`”。行为类似“warn”，但当远程 `HEAD` 对应 `remotes/<名称>/$branch` 时，不发出警告。
+[]
+
+remotes.<group>::
+	指定运行 "git remote update <group>" 时从哪些远程仓库获取更新。参见 linkgit:git-remote[1]。
+[]
+
+repack.useDeltaBaseOffset::
+	默认情况下，linkgit:git-repack[1] 创建的包使用偏移量指向差异对象的基对象。如果 Git 1.4.4 以前的版本需要直接访问或通过 HTTP 等哑协议访问此仓库，必须将此选项设为“false”并重新打包。旧版 Git 通过原生协议访问时不受此选项影响。
+
+repack.packKeptObjects::
+	设为 true 时，`git repack` 相当于传入 `--pack-kept-objects`。详见 linkgit:git-repack[1]。通常默认为 `false`；如果正在写入位图索引（通过 `--write-bitmap-index` 或 `repack.writeBitmaps`），则默认为 `true`。
+
+repack.useDeltaIslands::
+	设为 true 时，`git repack` 相当于传入 `--delta-islands`。默认为 `false`。
+
+repack.writeBitmaps::
+	设为 true 时，将所有对象打包写入磁盘的同时会写入位图索引（例如运行 `git repack -a` 时）。该索引可以加快以后为克隆或获取创建包时的“对象计数”阶段，但会占用一些磁盘空间，并延长首次重新打包的时间。如果创建多个包文件，则此项无效。在裸仓库中默认为 true，否则为 false。
+
+repack.updateServerInfo::
+	设为 false 时，linkgit:git-repack[1] 不会运行 linkgit:git-update-server-info[1]。默认为 true。值为 true 时，可用 linkgit:git-repack[1] 的 `-n` 选项覆盖。
+
+repack.cruftWindow::
+repack.cruftWindowMemory::
+repack.cruftDepth::
+repack.cruftThreads::
+	linkgit:git-pack-objects[1] 生成废弃包时使用的参数，仅在命令行未给出相应参数时生效。默认值和含义见同名的 `pack.*` 配置变量。
+
+repack.midxMustContainCruft::
+	设为 true 时，使用 `--write-midx` 调用 linkgit:git-repack[1]，只要有废弃包，就一律将其纳入多包索引。设为 false 时，仅在必要时才纳入，例如需借助这些包才能使多包索引位图所覆盖的对象在可达性上闭合。默认为 true。
+
+repack.midxSplitFactor::
+	指定几何合并条件使用的因子，用于执行带 `--write-midx=incremental` 选项的 `git repack` 时压实增量多包索引（MIDX）的各层。
++
+较新层累计的对象数超过下一层对象数的 `1/<N>` 时，这两个相邻层就会合并。因子不能小于 2，默认为 2。
+
+repack.midxNewLayerThreshold::
+	运行 `git repack --write-midx=incremental` 时，只有顶层多包索引中的包数达到此下限，这些包才有资格参与按几何级数重新打包。
++
+如果顶层的包数低于此阈值，则这些包完全不参与按几何级数重新打包，保持原样。阈值不能小于 1，默认为 8。
+[]
+
+replay.refAction::
+	指定更新引用的默认方式。可选值如下：
++
+--
+////
+These use the first sentences from the description list in git-replay(1).
+////
+`update`;; （默认）在原子事务中直接更新引用。
+`print`;; 输出可供管道使用的 update-ref 命令。
+--
++
+ifdef::git-replay[]
+见 `--ref-action`。
+endif::git-replay[]
+ifndef::git-replay[]
+详见 linkgit:git-replay[1] 中的 `--ref-action`。
+endif::git-replay[]
+[]
+
+rerere.autoUpdate::
+	设为 true 后，如果 `git-rerere` 使用先前记录的解决方案成功解决冲突，它会将结果写入索引。默认为 false。
+
+rerere.enabled::
+	启用后会记录冲突的解决方式，再次遇到相同的冲突块时即可自动解决。默认情况下，如果 `$GIT_DIR` 中有 `rr-cache` 目录（例如此前已在仓库中使用过 "rerere"），就会启用 linkgit:git-rerere[1]。
+
+rerere.lockTimeout::
+	其他进程（通常是在后台运行的 `git rerere gc`）持有 rerere 锁时，等待该锁的时间，单位为毫秒。0 表示不等待，-1 表示无限期等待。默认值为 1000，即等待 1 秒。由 `git maintenance run --auto` 或 `git gc --auto` 启动的 `git rerere gc` 遇到锁被占用时不会等待，也不会执行任何操作。
+[]
+
+revert.reference::
+	设为 true 时，运行 `git revert` 等同于指定了 `--reference` 选项。
+[]
+
+safe.bareRepository::
+	指定 Git 可以操作哪些裸仓库。目前支持以下值：
++
+--
+* `all`：允许 Git 操作所有裸仓库。这是 Git 2.x 的默认值。
+* `explicit`：Git 仅操作通过顶层命令行选项 `--git-dir` 或环境变量 `GIT_DIR` 显式指定的裸仓库（见 linkgit:git[1]）。这将是 Git 3.0 的默认值。
+--
++
+如果工作流程不使用裸仓库，可在全局配置中将 `safe.bareRepository` 设为 `explicit`。这样可以防范一种攻击：克隆的仓库中另含一个裸仓库，而你在该目录内运行了 Git 命令。
++
+如果经常使用裸仓库，希望升级到 Git 3.0 后继续沿用当前行为，请在全局或系统配置中将 `safe.bareRepository` 设为 `all`。
++
+此设置仅在受保护的配置中生效（见 <<SCOPES>>），以防不可信的仓库篡改该值。
+
+safe.directory::
+	此配置项指定即使属于其他用户也可视为安全的 Git 仓库目录。对于属于其他用户的仓库，Git 默认连配置文件也不会解析，更不会运行其中的钩子。用户可在此指定例外，如有意共享的仓库（见 linkgit:git-init[1] 的 `--shared` 选项）。
++
+此项可取多个值，即可通过 `git config --add` 添加多个目录。要重置安全目录列表，例如覆盖系统配置中的目录，可添加一个值为空的 `safe.directory` 条目。
++
+此设置仅在受保护的配置中生效（见 <<SCOPES>>），以防不可信的仓库篡改该值。
++
+此设置的值会展开：`~/<路径>` 展开为相对于用户主目录的路径，`%(prefix)/<路径>` 展开为相对于 Git 运行时安装前缀的路径。
++
+要完全关闭此项安全检查，可将 `safe.directory` 设为字符串 `*`。此时所有仓库都会被视为已列入 `safe.directory`。如果系统配置设置了 `safe.directory=*`，而你想重新启用保护，请先用一个空值初始化列表，再列出你信任的仓库。在目录后加上 `/*`，表示允许访问该目录下的所有仓库。
++
+如前所述，Git 默认只允许访问属于运行 Git 的用户本人的仓库。在支持 sudo 的非 Windows 平台上，如果以 'root' 身份运行，Git 还会检查 sudo 设置的 SUDO_UID 环境变量，允许访问属于该 UID 或 root 的仓库。这是为了方便执行“make && sudo make install”这样的安装流程。通过 'sudo' 启动的 Git 进程以 'root' 身份运行，而 'sudo' 会导出环境变量来记录原用户的 ID。如果希望 Git 只信任属于 root 的仓库，可在调用 Git 前从 root 的环境中移除 `SUDO_UID` 变量。
+[]
+
+`sendemail.identity`::
+	配置标识。给定后，'sendemail.<认证>' 分节中的值将优先于 `sendemail` 部分中的值。默认身份是 `sendemail.identity` 的值。
+
+`sendemail.smtpEncryption`::
+	说明见 linkgit:git-send-email[1]。此设置不受 `identity` 机制影响。
+
+`sendemail.smtpSSLCertPath`::
+	CA 证书的路径（目录或单个文件）。设为空字符串可禁用证书验证。
+
+`sendemail.smtpSSLClientCert`::
+	服务器请求时应出示的客户端证书文件路径。如果服务器配置为验证客户端证书，就必须提供此项。若文件中未包含对应的私钥，须通过 `sendemail.smtpSSLClientKey` 或 `--smtp-ssl-client-key` 选项提供。
+
+`sendemail.smtpSSLClientKey`::
+	与客户端证书对应的客户端私钥文件路径。为避免配置错误，必须与 `sendemail.smtpSSLClientCert` 或 `--smtp-ssl-client-cert` 选项配合使用。如果客户端证书中已含私钥，具体选用哪把私钥取决于证书格式。可访问 https://metacpan.org/pod/IO::Socket::SSL 查看详情。
+
+`sendemail.<identity>.<config>`::
+	下文各 `sendemail.<配置>` 参数针对特定身份的设置。通过命令行或 `sendemail.identity` 选择该身份时，优先采用这些设置。
+
+`sendemail.multiEdit`::
+	设为 `true`（默认）时，在同一个编辑器实例中编辑所有需要编辑的文件，包括使用 `--annotate` 时的补丁和使用 `--compose` 时的摘要。设为 `false` 时，依次编辑各文件，每个文件都启动一个新的编辑器实例。
+
+`sendemail.confirm`::
+	指定发送前是否需要确认的默认行为。必须是 `always`、`never`、`cc`、`compose` 或 `auto`。各值含义见 linkgit:git-send-email[1] 的 `--confirm` 选项。
+
+`sendemail.mailmap`::
+	设为 `true` 时，linkgit:git-send-email[1] 默认使用 `--mailmap`，否则使用 `--no-mailmap`。默认为 `False`。
+
+`sendemail.mailmap.file`::
+	linkgit:git-send-email[1] 专用的补充邮件映射文件路径。默认邮件映射文件和 `mailmap.file` 会先加载，因此本文件中的条目优先于默认位置的条目。见 linkgit:gitmailmap[5]。
+
+`sendemail.mailmap.blob`::
+	作用与 `sendemail.mailmap.file` 类似，但配置值指向仓库中的一个数据对象。`sendemail.mailmap.file` 中的条目优先。见 linkgit:gitmailmap[5]。
+
+`sendemail.aliasesFile`::
+	可指定一个或多个邮件别名文件，以免输入冗长的邮件地址。同时还必须设置 `sendemail.aliasFileType`。
+
+`sendemail.aliasFileType`::
+	`sendemail.aliasesFile` 指定的文件的格式。必须是 `mutt`、`mailrc`、`pine`、`elm`、`gnus` 或 `sendmail`。
++
+各格式的别名文件示例见同名邮件程序的文档。与标准格式的差异及限制如下：
++
+--
+`sendmail`;;
+*	不支持带引号的别名或地址。
+	包含 `"` 符号的行会被忽略。
+*	重定向到文件（`/path/name`）或管道（`|command`）的写法
+	不受支持。
+*	不支持包含其他文件（`:include: /path/name`）。
+*	下列情况会向标准错误输出警告：
+	使用明确不支持的语法，或行中内容无法被解析器识别。
+--
+`sendemail.annotate`::
+`sendemail.bcc`::
+`sendemail.cc`::
+`sendemail.ccCmd`::
+`sendemail.chainReplyTo`::
+`sendemail.envelopeSender`::
+`sendemail.from`::
+`sendemail.headerCmd`::
+`sendemail.signedOffByCc`::
+`sendemail.smtpPass`::
+`sendemail.suppressCc`::
+`sendemail.suppressFrom`::
+`sendemail.to`::
+`sendemail.toCmd`::
+`sendemail.smtpDomain`::
+`sendemail.smtpServer`::
+`sendemail.smtpServerPort`::
+`sendemail.smtpServerOption`::
+`sendemail.smtpUser`::
+`sendemail.imapSentFolder`::
+`sendemail.useImapOnly`::
+`sendemail.thread`::
+`sendemail.transferEncoding`::
+`sendemail.validate`::
+`sendemail.xmailer`::
+	这些配置变量分别为 linkgit:git-send-email[1] 的命令行选项提供默认值。详见该命令的文档。
+
+`sendemail.outlookidfix`::
+	设为 `true` 时，linkgit:git-send-email[1] 默认使用 `--outlook-id-fix`；设为 `false` 时，默认使用 `--no-outlook-id-fix`。未设置时，行为与未指定 `--outlook-id-fix` 相同。
+
+`sendemail.signedOffCc`（已弃用）::
+	`sendemail.signedOffByCc` 的旧名称，已弃用。
+
+`sendemail.smtpBatchSize`::
+	每个连接最多发送的邮件数，达到该数量后会重新登录。设为 `0` 或未设置时，所有邮件都通过同一连接发送。另见 linkgit:git-send-email[1] 的 `--batch-size` 选项。
+
+`sendemail.smtpReloginDelay`::
+	重新连接到 SMTP 服务器前等待的秒数。另见 linkgit:git-send-email[1] 的 `--relogin-delay` 选项。
+
+`sendemail.forbidSendmailVariables`::
+	为避免常见的配置错误，如果存在任何 `sendmail` 配置选项，linkgit:git-send-email[1] 会发出警告并中止。设置此变量可跳过该检查。
+[]
+
+sequence.editor::
+	`git rebase -i` 用来编辑 rebase 指令文件的文本编辑器。该值在使用时会由 shell 解释。它可由 `GIT_SEQUENCE_EDITOR` 环境变量覆盖。如果未配置，则改用默认的提交消息编辑器。
+[]
+
+showBranch.default::
+	指定 linkgit:git-show-branch[1] 默认列出的分支。参见 linkgit:git-show-branch[1]。
+[]
+
+sideband.allowControlCharacters::
+	默认情况下，边带通道传来的控制字符会被屏蔽，ANSI 颜色序列除外，以免意外的 ANSI 转义序列被送往终端。此配置可改变该行为，值可以是以下关键字组成的逗号分隔列表：
++
+--
+	`color`::
+		允许 ANSI 颜色序列、换行符和水平制表符，
+		屏蔽其他所有控制字符。这是默认行为。
+	`cursor`::
+		允许移动光标的控制序列。
+		默认禁用。
+	`erase`::
+		允许擦除字符的控制序列。
+		默认禁用。
+	`false`::
+		屏蔽换行符和水平制表符以外的
+		所有控制字符。
+	`true`::
+		允许将所有控制字符发送到终端。
+--
+
+sideband.<url>.*::
+	仅对指定的 URL 应用 `sideband.*` 选项。URL 匹配规则与 `http.<url>.*` 设置相同。
+[]
+
+sparse.expectFilesOutsideOfPatterns::
+	稀疏检出时，未匹配任何稀疏模式的文件通常在索引中标有 SKIP_WORKTREE 位，在工作树中也不存在。因此，Git 通常会检查这些文件是否意外出现在工作树中。一旦发现，就清除对应的 SKIP_WORKTREE 位，标记这些路径实际存在。此选项可告知 Git 这类文件出现在工作树中是预期行为，无需再检查。
++
+默认为 `false`，因此索引与工作树中的文件列表失去同步时，Git 可以自动恢复一致。
++
+如果有外部机制负责使工作树中的文件与稀疏模式保持一致，Git 无需承担此职责，可设为 `true`。例如，支持 Git 的虚拟文件系统可能已有可靠机制，根据访问情况同步更新工作树和稀疏模式。
++
+只有启用了稀疏检出，Git 才会检查标为跳过却实际存在的文件。因此，只有 `core.sparseCheckout` 为 `true`，此选项才会生效。
+[]
+
+splitIndex.maxPercentChange::
+	启用拆分索引时，此值规定拆分索引条目数最多可占拆分索引和共享索引条目总数的百分比。超过这一比例就写入新的共享索引。取值范围为 0 至 100。0 表示始终写入新的共享索引，100 表示永不写入。默认值为 20，即拆分索引条目数将超过总数的 20% 时写入新的共享索引。参见 linkgit:git-update-index[1]。
+
+splitIndex.sharedIndexExpire::
+	启用拆分索引时，每次创建新的共享索引文件，都会移除从此变量指定的时间点起就未再修改过的共享索引文件。"now" 会让所有条目立即过期，"never" 会完全关闭过期清理。默认为 "2.weeks.ago"。计算过期时间时，每当基于某个共享索引文件创建新的拆分索引文件，或从该共享索引文件读取拆分索引时，该共享索引文件都视为已修改。参见 linkgit:git-update-index[1]。
+[]
+
+ssh.variant::
+	Git 默认根据配置的 SSH 命令的文件名决定使用哪些命令行参数。可以通过环境变量 `GIT_SSH`、`GIT_SSH_COMMAND` 或配置项 `core.sshCommand` 指定该命令。如果 Git 无法识别文件名，会先使用 `-G` 选项（输出配置）调用该命令，探测它是否支持 OpenSSH 选项。成功时采用 OpenSSH 选项；失败时只传主机和远程命令。
++
+配置变量 `ssh.variant` 可覆盖此探测结果。有效值为 `ssh`（使用 OpenSSH 选项）、`plink`、`putty`、`tortoiseplink` 和 `simple`（只传主机和远程命令）。指定 `auto` 可显式选择默认的自动探测。其他值均按 `ssh` 处理。环境变量 `GIT_SSH_VARIANT` 可以覆盖此设置。
++
+目前各变体使用的命令行参数如下：
++
+--
+
+* `ssh` - [-p 端口] [-4] [-6] [-o 选项] [用户名@]主机 命令
+
+* `simple` - [用户名@]主机 命令
+
+* `plink` 或 `putty` - [-P 端口] [-4] [-6] [用户名@]主机 命令
+
+* `tortoiseplink` - [-P 端口] [-4] [-6] -batch [用户名@]主机 命令
+
+--
++
+除 `simple` 变体外，随着 Git 增加新功能，这些命令行参数可能改变。
+[]
+
+ifndef::git-stash[]
+:see-show: See the description of the 'show' command in linkgit:git-stash[1].
+endif::git-stash[]
+
+ifdef::git-stash[]
+:see-show:
+endif::git-stash[]
+
+`stash.index`::
+	如果设为 true，`git stash apply` 和 `git stash pop` 的行为将如同提供了 `--index`。默认值为 false。
+ifndef::git-stash[]
+参见 linkgit:git-stash[1] 中的说明。
++
+这也会影响通过 `--autostash` 间接调用 linkgit:git-stash[1] 的情况，例如来自 linkgit:git-merge[1]、linkgit:git-rebase[1] 和 linkgit:git-pull[1] 的调用。
+endif::git-stash[]
+
+`stash.showIncludeUntracked`::
+	如果设为 true，则 `git stash show` 命令会显示 stash 条目中的未跟踪文件。默认值为 false。{see-show}
+
+`stash.showPatch`::
+	如果设为 true，则不带选项的 `git stash show` 命令会以 patch 形式显示 stash 条目。默认值为 false。{see-show}
+
+`stash.showStat`::
+	如果设为 true，则不带选项的 `git stash show` 命令会显示 stash 条目的 diffstat。默认值为 true。{see-show}
+[]
+
+status.relativePaths::
+	默认情况下，linkgit:git-status[1] 显示相对于当前目录的路径。设为 `false` 则显示相对于仓库根目录的路径，这也是 Git v1.5.4 以前的默认行为。
+
+status.short::
+	设为 true 时，linkgit:git-status[1] 默认启用 --short。命令行选项 --no-short 优先于此配置。
+
+status.branch::
+	设为 true 时，linkgit:git-status[1] 默认启用 --branch。命令行选项 --no-branch 优先于此配置。
+
+status.aheadBehind::
+	对于 linkgit:git-status[1] 的非 porcelain 状态格式，设为 true 时默认启用 `--ahead-behind`，设为 false 时默认启用 `--no-ahead-behind`。默认为 true。
+
+status.compareBranches::
+	linkgit:git-status[1] 用于比较分支的说明符列表，以空格分隔。目前只支持 `@{upstream}` 和 `@{push}`，它们分别解释为当前分支的 `branch@{upstream}` 和 `branch@{push}`。
++
+若未设置，默认行为等同于 `@{upstream}`，即与已配置的上游跟踪分支进行比较。
++
+各项按配置中的顺序显示。若有多项解析为同一个引用，只显示首次出现的一项。因此，`@{push} @{upstream} @{push}` 最多显示两项比较。若 `@{upstream}` 和 `@{push}` 解析为同一个远程跟踪分支，则只显示一项比较。
++
+例如：
++
+----
+[status]
+	compareBranches = @{upstream} @{push}
+----
++
+此配置将当前分支分别与其上游跟踪分支和推送目标的跟踪分支进行比较。
+
+status.displayCommentPrefix::
+	设为 true 时，linkgit:git-status[1] 会在每行输出前加上注释前缀，以 `core.commentChar` 的值开头（默认为 `#`）。这是 Git 1.8.4 及更早版本中 linkgit:git-status[1] 的行为。默认为 false。
+
+status.renameLimit::
+	linkgit:git-status[1] 和 linkgit:git-commit[1] 在检测重命名时考虑的文件数。默认为 diff.renameLimit 的值。
+
+status.renames::
+	控制 linkgit:git-status[1] 和 linkgit:git-commit[1] 是否检测重命名以及如何检测。设为“false”禁用重命名检测。设为“true”启用基本的重命名检测。设为“copies”或“copy”还会检测复制。默认取 diff.renames 的值。
+
+status.showStash::
+	设为 true 时，linkgit:git-status[1] 会显示当前的贮藏条目数。默认为 false。
+
+status.showUntrackedFiles::
+	默认情况下，linkgit:git-status[1] 和 linkgit:git-commit[1] 会显示 Git 尚未跟踪的文件。如果目录只含未跟踪文件，则只显示目录名。显示未跟踪文件需要 Git 对整个仓库的每个文件调用 lstat()，在某些系统上可能很慢。此变量控制这些命令如何显示未跟踪文件。可选值如下：
++
+--
+* `no`：不显示未跟踪的文件。
+* `normal`：显示未跟踪的文件和目录。
+* `all`：也逐个显示未跟踪目录中的文件。
+--
++
+未设置时默认为 'normal'。布尔值 `true` 的各种常见写法均视为 `normal`，`false` 的各种常见写法均视为 `no`。linkgit:git-status[1] 和 linkgit:git-commit[1] 的 -u|--untracked-files 选项可以覆盖此变量。
+
+status.submoduleSummary::
+	默认为 false。设为非零数值或 true（相当于 -1，即不限数量）时，会显示有变更的子模块的提交摘要（见 linkgit:git-submodule[1] 的 --summary-limit 选项）。若 `diff.ignoreSubmodules` 设为 'all'，则不显示任何子模块的摘要。若只对某些子模块设置了 `submodule.<name>.ignore=all`，则只省略它们的摘要。例外是 status 和 commit 仍会显示已暂存的子模块更改。要查看被忽略的子模块的摘要，可以使用 --ignore-submodules=dirty 命令行选项，或运行 'git submodule summary'。后者的输出类似，但不受这些设置影响。
+[]
+
+submodule.<name>.url::
+	子模块的 URL。'git submodule init' 会将此变量从 .gitmodules 复制到 Git 配置中。使用 'git submodule update' 获取子模块之前，用户可以修改已配置的 URL。如果 submodule.<name>.active 和 submodule.active 均未设置，Git 会根据此变量是否存在来判断命令是否需要处理该子模块。详见 linkgit:git-submodule[1] 和 linkgit:gitmodules[5]。
+
+submodule.<name>.update::
+	指定 'git submodule update' 更新子模块的方法。仅对该命令生效，'git checkout --recurse-submodules' 等其他命令不受影响。它保留自只有 'git submodule' 能操作子模块的早期版本；`submodule.active`、`pull.rebase` 等配置项针对的操作更明确。`git submodule init` 会从 linkgit:gitmodules[5] 文件读取此值。见 linkgit:git-submodule[1] 中对 'update' 命令的说明。
+
+submodule.<name>.branch::
+	子模块的远程分支名，供 `git submodule update --remote` 使用。设置此选项可覆盖 `.gitmodules` 文件中的值。详见 linkgit:git-submodule[1] 和 linkgit:gitmodules[5]。
+
+submodule.<name>.fetchRecurseSubmodules::
+	控制是否递归获取此子模块。此设置优先于 linkgit:gitmodules[5] 文件中的设置。“git fetch”和“git pull”的 --[no-]recurse-submodules 命令行选项可以覆盖它。
+
+submodule.<name>.ignore::
+	指定“git status”和 diff 系列命令何时将子模块显示为已修改。设为“all”时，子模块永远不会被视为已修改，但仍可用 --force 暂存，此后会在 status 的输出中显示。设为“dirty”时，忽略子模块工作树中的所有更改，仅比较子模块 HEAD 与上层项目记录的提交。设为“untracked”时，还会显示工作树中已跟踪文件有修改的子模块。设为“none”（默认）时，即使工作树中只有未跟踪文件，也会显示该子模块已修改。此项覆盖 .gitmodules 中该子模块的相应设置，命令行选项“--ignore-submodules”又可覆盖两者。'git submodule' 系列命令不受此设置影响。
+
+submodule.<name>.active::
+	布尔值，指示 Git 命令是否需要处理该子模块。此配置项优先于 submodule.active。详见 linkgit:gitsubmodules[7]。
+
+submodule.<name>.gitdir::
+	设置子模块 <name> 的 Git 目录路径。仅在启用 `extensions.submodulePathConfig` 时生效；启用后，Git 只从此配置读取子模块的 Git 目录路径，缺少该项时会报错。详见 linkgit:git-config[1]。
+
+submodule.active::
+	可重复设置的路径规范，用来匹配子模块路径，以确定 Git 命令是否需要处理该子模块。详见 linkgit:gitsubmodules[7]。
+
+submodule.recurse::
+	布尔值，控制命令是否默认启用 `--recurse-submodules` 选项。默认为 false。
++
+设为 true 时，可用 `--no-recurse-submodules` 选项禁用递归。部分 Git 命令自身没有此选项，却会调用受 `submodule.recurse` 影响的命令。例如 `git remote update` 会调用 `git fetch`，但没有 `--no-recurse-submodules` 选项。此时可用 `git -c submodule.recurse=0` 临时覆盖配置。
++
+以下列出接受 `--recurse-submodules` 的命令，以及此配置能否用于相应命令。
+
+* 始终支持 `checkout`、`fetch`、`grep`、`pull`、`push`、`read-tree`、`reset`、`restore` 和 `switch`。
+* 不支持 `clone` 和 `ls-files`。
+* 仅在启用 `submodule.propagateBranches` 时支持 `branch`
+
+submodule.propagateBranches::
+	[实验性功能] 布尔值，用于在指定 `--recurse-submodules` 或 `submodule.recurse=true` 时启用分支操作支持。启用后，部分命令将可接受 `--recurse-submodules`，而部分原已接受 `--recurse-submodules` 的命令也会处理分支。默认为 false。
+
+submodule.fetchJobs::
+	指定同时获取或克隆的子模块数。设为正整数时，最多可并行获取这么多个子模块。设为 0 时，Git 会选择合适的默认并行数。未设置时默认为 1。
+
+submodule.alternateLocation::
+	指定克隆子模块时如何确定备用对象库的位置。可设为 `no` 或 `superproject`。默认为 `no`，即不添加备用对象库。设为 `superproject` 时，待克隆子模块会以上层项目的备用对象库为基准计算自己的备用对象库位置。
+
+submodule.alternateErrorStrategy::
+	指定如何处理按 `submodule.alternateLocation` 计算出的子模块备用对象库出现的错误。可选值为 `ignore`、`info` 和 `die`。默认为 `die`。设为 `ignore` 或 `info` 时，如果计算出的备用对象库有问题，仍会继续克隆，如同未指定备用对象库。
+[]
+
+`tag.forceSignAnnotated`::
+	一个布尔值，用于指定创建的附注标签是否应进行 GPG 签名。如果在命令行中指定了 `--annotate`，则它优先于此选项。
+
+`tag.sort`::
+ifdef::git-tag[]
+该变量控制 `git-tag` 显示标签时的排序顺序。
+endif::git-tag[]
+ifndef::git-tag[]
+该变量控制 linkgit:git-tag[1] 显示标签时的排序顺序。
+endif::git-tag[]
+如果未提供 `--sort=<value>` 选项，则此变量的值将被用作默认值。
+
+`tag.gpgSign`::
+	一个布尔值，用于指定是否对所有标签进行 GPG 签名。在自动化脚本中使用该选项可能会导致大量标签被签名。因此，使用 agent 来避免多次输入 GPG 密码会更方便。注意，此选项不会影响由 `-u <keyid>` 或 `--local-user=<keyid>` 选项启用的标签签名行为。
+[]
+
+tar.umask::
+	限制 tar 归档中条目的权限位。默认值为 0002，会清除其他用户的写权限位。特殊值 "user" 表示使用创建归档的用户的 umask。参见 umask(2) 和 linkgit:git-archive[1]。
+[]
+
+Trace2 只读取系统和全局配置文件中的设置，忽略仓库本地配置、工作树配置以及命令行 `-c` 参数。
+
+trace2.normalTarget::
+	此变量指定常规跟踪输出的目的地。环境变量 `GIT_TRACE2` 可覆盖它。下表列出可用值。
+
+trace2.perfTarget::
+	此变量指定性能跟踪输出的目的地。环境变量 `GIT_TRACE2_PERF` 可覆盖它。下表列出可用值。
+
+trace2.eventTarget::
+	此变量指定事件跟踪输出的目的地。环境变量 `GIT_TRACE2_EVENT` 可覆盖它。下表列出可用值。
++
+
+
+[WARNING]
+====
+Missing `zh_HANS-CN/config/../trace2-target-values.adoc`
+
+See original version for this content.
+====
+
+[]
+
+trace2.normalBrief::
+	布尔值。设为 true 时，常规输出中省略 `time`、`filename` 和 `line` 字段。环境变量 `GIT_TRACE2_BRIEF` 可覆盖它。默认为 false。
+
+trace2.perfBrief::
+	布尔值。设为 true 时，性能输出（PERF）中省略 `time`、`filename` 和 `line` 字段。环境变量 `GIT_TRACE2_PERF_BRIEF` 可覆盖它。默认为 false。
+
+trace2.eventBrief::
+	布尔值。设为 true 时，事件输出中省略 `time`、`filename` 和 `line` 字段。环境变量 `GIT_TRACE2_EVENT_BRIEF` 可覆盖它。默认为 false。
+
+trace2.eventNesting::
+	整数，指定事件输出中嵌套区域的最大深度。深于此值的区域会被省略。环境变量 `GIT_TRACE2_EVENT_NESTING` 可覆盖它。默认为 2。
+
+trace2.configParams::
+	用逗号分隔的模式列表，指定应记录在 Trace2 输出中的重要配置项。例如，`core.*,remote.*.url` 会让 Trace2 输出列出各个已配置远程仓库的事件。环境变量 `GIT_TRACE2_CONFIG_PARAMS` 可覆盖它。默认未设置。
+
+trace2.envVars::
+	用逗号分隔的列表，指定应记录在 Trace2 输出中的重要环境变量。例如，设置 `GIT_HTTP_USER_AGENT,GIT_CONFIG` 后，如果已覆盖 HTTP 用户代理字符串或 Git 配置文件的位置，Trace2 将输出列出相应覆盖值的事件。环境变量 `GIT_TRACE2_ENV_VARS` 可覆盖它。默认未设置。
+
+trace2.destinationDebug::
+	布尔值。设为 true 时，无法打开跟踪输出目的地进行写入时，Git 会输出错误消息。默认情况下会忽略这些错误，并静默禁用跟踪。环境变量 `GIT_TRACE2_DST_DEBUG` 可覆盖此项设置。
+
+trace2.maxFiles::
+	整数，指定向目标目录写入的跟踪文件数上限。若再写入会超过上限，则不再添加跟踪记录，改为写入一个标记文件，以阻止后续跟踪写入此目录。默认为 0，即禁用此检查。
+[]
+
+`trailer.separators`::
+	指定哪些字符可作为尾注分隔符。默认只识别 `:`。为兼容其他 Git 命令，命令行上始终可以使用 `=`。
++
+当这个尾注的配置中没有指定其他分隔符时，这个选项给出的第一个字符将是默认使用的字符。
++
+例如，将此选项设为 `%=$` 时，只有符合 _<键><分隔符><值>_ 格式的行才会被视为尾注，其中 _<分隔符>_ 由 `%`、`=` 或 `$` 后跟空格组成。默认使用 `%` 作为分隔符，因此尾注通常写作 `<键>% <值>`，键和值之间是一个百分号和一个空格。
+
+`trailer.where`::
+	这个选项告诉人们新的尾注将被添加到哪里。
++
+默认是 `end`，也可以是 `start`，`after` 或 `before`。
++
+如果它是 `end`，那么每个新的拖车将出现在现有拖车的末尾。
++
+如果是 `start`，那么每个新尾注将出现在现有尾注的开端，而不是结尾。
++
+设为 `after` 时，每条新尾注都放在最后一条具有相同 _<键>_ 的尾注之后，紧邻该尾注。
++
+设为 `before` 时，每条新尾注都放在第一条具有相同 _<键>_ 的尾注之前，紧邻该尾注。
+
+`trailer.ifexists`::
+	指定输入中已经有至少一条具有相同 _<键>_ 的尾注时要执行的操作。
++
+这个选项的有效值是： `addIfDifferentNeighbor`（这是默认值），`addIfDifferent`，`add`，`replace` 或 `doNothing`。
++
+设为 `addIfDifferentNeighbor` 时，只有待插入位置的上一行和下一行都没有同一对 _<键>_ 和 _<值>_ 时，才会添加新尾注。
++
+设为 `addIfDifferent` 时，只有输入中没有使用同一对 _<键>_ 和 _<值>_ 的尾注时，才会添加新尾注。
++
+设为 `add` 时，即使输入中已有使用同一对 _<键>_ 和 _<值>_ 的尾注，仍会添加新尾注。
++
+设为 `replace` 时，删除一条具有相同 _<键>_ 的已有尾注，再添加新尾注。被删除的是所有具有相同 _<键>_ 的尾注中离新尾注插入位置最近的一条。
++
+设为 `doNothing` 时，如果输入中已有一条具有相同 _<键>_ 的尾注，就不作任何更改。
+
+`trailer.ifmissing`::
+	指定输入中还没有任何尾注具有相同 _<键>_ 时要执行的操作。
++
+这个选项的有效值是： `add`（这是默认值）和 `doNothing`。
++
+使用 `add`，一个新的尾注将被添加。
++
+有了 `doNothing`，就不会有任何事情发生。
+
+`trailer.<key-alias>.key`::
+	为 _<键>_ 定义 _<键别名>_。_<键>_ 必须以 _<键别名>_ 开头，匹配时不区分大小写。例如，在 `git config trailer.ack.key "Acked-by"` 中，`Acked-by` 是 _<键>_，`ack` 是 _<键别名>_。有了这项配置，命令行可以写成 `--trailer "ack:..."`，用“ack”作为 `<键别名>`，省去较长的 `--trailer "Acked-by:..."` 写法。
++
+_<键>_ 末尾可以加一个分隔符，后面可以跟空格。默认只有 `:` 是有效的分隔符，可以通过配置变量 `trailer.separators` 更改。
++
+如果密钥中有分隔符，则在添加尾注时会覆盖默认分隔符。
+
+`trailer.<key-alias>.where`::
+	此选项与配置变量 `trailer.where` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.ifexists`::
+	此选项与配置变量 `trailer.ifexists` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.ifmissing`::
+	此选项与配置变量 `trailer.ifmissing` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.command`::
+	此选项已弃用，请改用 `trailer.<key-alias>.cmd`。其行为与 `trailer.<key-alias>.cmd` 相同，但不会向指定的命令传入参数，而是将命令中第一次出现的 `$ARG` 替换为本应作为参数传入的 _<值>_。
++
+注意，用户命令中的 `$ARG` 只会被替换一次，原来替换 `$ARG` 的方式并不安全。
++
+如果对同一 _<键别名>_ 同时设置了 `trailer.<key-alias>.cmd` 和 `trailer.<key-alias>.command`，则使用 `trailer.<key-alias>.cmd` 并忽略 `trailer.<key-alias>.command`。
+
+`trailer.<key-alias>.cmd`::
+	此选项可指定一个 shell 命令。先调用一次该命令，自动添加一条具有指定 _<键别名>_ 的尾注。此后每指定一次 `--trailer <键别名>=<值>` 参数，就再调用一次，以修改本选项所生成尾注的 _<值>_。
++
+首次调用该命令来添加具有指定 _<键别名>_ 的尾注时，其效果相当于在 linkgit:git-interpret-trailers[1] 的参数列表开头加上一个特殊的 `--trailer <键别名>=<值>` 参数。此处的 _<值>_ 取自该命令的标准输出，并去掉两端的空白字符。
++
+如果命令行还指定了 `--trailer <键别名>=<值>` 参数，每遇到一个具有相同 _<键别名>_ 的参数，就再次调用该命令。如果该参数含有 _<值>_ 部分，就将这一部分作为第一个参数传给命令。这样，命令就可以生成一个 _<值>_，其值根据通过 `--trailer <键别名>=<值>` 参数传入的 _<值>_ 计算得出。
+[]
+
+transfer.connectivityCheck::
+	指定 linkgit:git-fetch[1]、linkgit:git-receive-pack[1] 等对象传输操作检查连通性时使用的算法。该检查确保从传入的顶端可达的所有对象都已在本地，或在部分克隆中由承诺远程仓库承诺提供。可以选择以下算法：
++
+--
+`full`（默认）;;
+	遍历从边界提交可达的全部对象。
+`incremental`;;
+	将传入提交的树与其父提交的树逐一比较，只对有差异的条目递归检查。当传入提交只改动了一棵大型目录树中的少量内容时，收益最大；若传入提交很多，则可能比 `full` 更慢。克隆、向空仓库推送或获取以加深浅克隆历史时，退回到 `full`。
+`auto`;;
+`auto=<阈值>`;;
+	按启发式规则在 `full` 和 `incremental` 之间选择。目前传入的提交数不超过 _<阈值>_（默认为 1000）时使用 `incremental`，否则使用 `full`。这一规则可能在后续版本中调整。
+--
++
+遇到未知值时按 `full` 处理，并发出警告。
+
+transfer.credentialsInUrl::
+	配置的 URL 可能以 `<协议>://<用户>:<密码>@<域名>/<路径>` 的形式含有明文凭证。可以让 Git 对此类配置发出警告或禁止使用，改用 linkgit:git-credential[1] 管理凭证。该设置影响 linkgit:git-clone[1]、linkgit:git-fetch[1]、linkgit:git-push[1] 以及其他直接使用已配置 URL 的操作。
++
+目前仅检测 `remote.<name>.url` 配置中包含的凭证，不会检测 `remote.<name>.pushurl`。
++
+为防止意外泄露凭证，在以下情形中可能需要启用此项：
++
+* 运行 Git 的操作系统或环境可能无法设置保存用户名或密码的配置文件的访问权限。
+* 即使可以设置权限，静态存储的凭证仍可能通过其他途径泄露，例如被备份程序复制到另一台系统。
+* Git 程序之间通过命令行参数传递完整的 URL。在允许普通用户查看其他用户完整进程列表的系统上，这会暴露凭证。Linux 上可通过 procfs(5) 中说明的“hidepid”设置控制此行为。
++
+如果以上情况与你无关，通常无需担心因将敏感数据存入 Git 配置文件而泄露凭证。要启用这项检查，请将 `transfer.credentialsInUrl` 设为以下值之一：
++
+* `allow`（默认）：Git 继续操作，不发出警告。
+* `warn`：Git 解析到包含明文凭证的 URL 时，会向 `stderr` 输出警告。
+* `die`：Git 解析到包含明文凭证的 URL 时，会向 `stderr` 输出错误消息并终止操作。
+
+transfer.fsckObjects::
+	`fetch.fsckObjects` 或 `receive.fsckObjects` 未设置时，相应操作使用此变量的值。默认为 false。
++
+启用后，如果遇到格式错误的对象，或对象指向另一个不存在的对象，获取或接收操作会中止。还会检查其他问题，包括历史版本遗留的问题（见 `fsck.<msg-id>`），以及出现 `.GIT` 目录或恶意 `.gitmodules` 文件等潜在安全问题（详见 v2.2.1 和 v2.17.1 的发行说明）。未来版本可能增加其他一致性和安全检查。
++
+在接收端，未通过 fsckObjects 检查的对象将不可达，见 linkgit:git-receive-pack[1] 的“隔离环境”一节。在获取端，格式错误的对象则会留在仓库中，没有引用指向它们。
++
+`fetch.fsckObjects` 的实现不使用隔离区，因此无法像 `receive.fsckObjects` 那样保证对象库保持干净。
++
+对象一经解包就会写入对象库。因此，即使“fetch”失败，恶意对象也可能已进入对象库；而下一次“fetch”仍可能成功，因为只会检查新收到的对象，不会复查已经写入对象库的对象。不要依赖这种行为差异，以后的“fetch”也可能隔离这些对象。
++
+目前，若希望获取操作获得与推送相同的保护，需要自行实现类似的隔离流程。例如，内部镜像可以分两步更新：先获取不可信的对象，再通过一次“push”将其送入另一个内部仓库，利用推送的隔离机制，让内部客户端使用后一个仓库。也可以暂时禁止内部客户端获取数据，待完整的“fsck”检查结束后再开放，且检查期间不得进行新的获取操作。
+
+transfer.hideRefs::
+	`receive-pack` 和 `upload-pack` 根据这些字符串决定在初始通告中省略哪些引用。可多次设置以指定多个前缀。位于所列前缀层级下的引用将被排除，在响应 `git push` 或 `git fetch` 时不会显示。针对各命令的设置见 `receive.hideRefs` 和 `uploadpack.hideRefs`。
++
+可在引用名前加 `!` 对条目取反，显式公开先前条目隐藏的引用。若有多个 hideRefs 值，靠后的覆盖靠前的，作用域更具体的配置文件中的条目覆盖较宽泛的配置。
++
+使用命名空间时，Git 先从每个引用名中去除命名空间前缀，再与 `transfer.hiderefs` 中的模式匹配。如果需要按去除前缀之前的名称匹配，可在引用名前加 `^`。如果同时使用 `!` 和 `^`，必须把 `!` 写在最前面。
++
+例如，在 `transfer.hideRefs` 中指定 `refs/heads/master`，当前命名空间为 `foo` 时，通告将省略 `refs/namespaces/foo/refs/heads/master`。如果设置了 `uploadpack.allowRefInWant`，对于协议第 2 版 `fetch` 命令中的 `want-ref refs/heads/master`，`upload-pack` 会按 `refs/namespaces/foo/refs/heads/master` 不存在来处理。`receive-pack` 则仍会公布该引用所指的对象 ID，但不提及引用名，这种行称为“.have”行。
++
+即使隐藏了引用，客户端仍可能通过 linkgit:gitnamespaces[7] 手册页“安全”一节所述的方法窃取目标对象。最好将私有数据保存在单独的仓库中。
+
+transfer.unpackLimit::
+	`fetch.unpackLimit` 或 `receive.unpackLimit` 未设置时，相应操作使用此变量的值。默认为 100。
+
+transfer.advertiseSID::
+	布尔值。设为 true 时，客户端和服务器进程会向对端公布各自的唯一会话 ID。默认为 false。
+
+transfer.bundleURI::
+	设为 `true` 时，若远程服务器公布了捆绑包信息，本地 `git clone` 命令会先请求该信息并下载捆绑包，再通过 Git 协议继续克隆。默认为 `false`。
+
+transfer.advertiseObjectInfo::
+	设为 `true` 时，服务器会公布 `object-info` 能力。默认为 false。
+[]
+
+uploadarchive.allowUnreachable::
+	设为 true 时，允许客户端使用 `git archive --remote` 请求任意树，无论从引用顶端能否到达该树。详见 linkgit:git-upload-archive[1] 的“安全”一节。默认为 `false`。
+[]
+
+uploadpack.hideRefs::
+	作用与 `transfer.hideRefs` 相同，但只对 `upload-pack` 生效，因此只影响获取。使用 `git fetch` 获取隐藏引用会失败。另见 `uploadpack.allowTipSHA1InWant`。
+
+uploadpack.allowTipSHA1InWant::
+	在 `uploadpack.hideRefs` 生效时，允许 `upload-pack` 接受请求隐藏引用顶端对象的获取操作，默认拒绝此类请求。另见 `uploadpack.hideRefs`。即使设为 false，客户端仍可能通过 linkgit:gitnamespaces[7] 手册页“安全”一节所述的方法窃取对象。最好将私有数据保存在单独的仓库中。
+
+uploadpack.allowReachableSHA1InWant::
+	允许 `upload-pack` 接受针对任一引用顶端可达对象的获取请求。计算对象可达性的开销较高。默认为 `false`。即使设为 false，客户端仍可能通过 linkgit:gitnamespaces[7] 手册页“安全”一节所述的方法窃取对象。最好将私有数据保存在单独的仓库中。
+
+uploadpack.allowAnySHA1InWant::
+	允许 `upload-pack` 接受针对任意对象的获取请求。此项同时影响 `uploadpack.allowTipSHA1InWant` 和 `uploadpack.allowReachableSHA1InWant`：设为 `true` 时启用两者，设为 `false` 时禁用两者。默认未设置。
+
+uploadpack.keepAlive::
+	`upload-pack` 启动 `pack-objects` 后，`pack-objects` 准备包时可能有一段时间没有输出。通常会输出进度信息；但若获取时使用了 `--quiet`，`pack-objects` 在开始发送包数据前不会输出任何内容。某些客户端或网络可能因此误以为服务器失去响应并断开连接。设置此项会让 `upload-pack` 每隔 `uploadpack.keepAlive` 秒发送一个空保活包。设为 0 表示完全禁用保活包。默认为 5 秒。
+
+uploadpack.packObjectsHook::
+	设置此选项后，每当 `upload-pack` 需要运行 `git pack-objects` 为客户端创建包文件时，就会改为运行指定的 shell 命令。_原本_ 要运行的 `pack-objects` 命令及其参数（包括开头的 `git pack-objects`）会追加在该命令之后。钩子的标准输入和标准输出与直接运行 `pack-objects` 时相同：`upload-pack` 将原本要送给 `pack-objects` 的输入传给钩子，并期望从标准输出获得完整的包文件。
++
+此变量仅在受保护的配置中生效（见 <<SCOPES>>），以便在从不可信仓库获取时提供保护。
+
+uploadpack.allowFilter::
+	设置此选项后，`upload-pack` 将支持在部分克隆和部分获取时过滤对象。
+
+uploadpackfilter.allow::
+	为未显式设置的对象过滤器提供默认值（见下一个配置变量）。设为 `true` 也会启用未来新增的所有过滤器。默认为 `true`。
+
+uploadpackfilter.<filter>.allow::
+	显式允许或禁止 `<筛选器>` 对应的对象过滤器。`<筛选器>` 可以是 `blob:none`、`blob:limit`、`object:type`、`tree`、`sparse:oid` 或 `combine`。使用组合过滤器时，必须同时允许 `combine` 以及其中嵌套的所有过滤器类型。默认取 `uploadpackfilter.allow` 的值。
+
+uploadpackfilter.tree.maxDepth::
+	仅当 `<n>` 不大于 `uploadpackfilter.tree.maxDepth` 的值时，才允许 `--filter=tree:<n>`。设置此项也隐含 `uploadpackfilter.tree.allow=true`，除非已显式设置后者。未设置时无效。
+
+uploadpack.allowRefInWant::
+	设置此选项后，`upload-pack` 将支持协议第 2 版 `fetch` 命令的 `ref-in-want` 功能。此功能适用于负载均衡的服务器：由于复制延迟，各服务器看到的同一引用可能指向不同的对象 ID。
+
+uploadpack.lazyFetchTrusted::
+	多值配置变量，每个值都是一个仓库的本地绝对路径，允许 `upload-pack` 为该仓库按需获取缺失对象。
++
+仓库由其 Git 目录标识。确定目录时会先跟随 `.git` 文件中的指向并解析符号链接。裸仓库使用仓库本身，有工作树的仓库通常使用其 `.git` 目录，也可能使用 `.git` 文件指向的目录，例如用 `--separate-git-dir` 创建的仓库或关联工作树（见 linkgit:git-worktree[1]）。因此，以 `/srv/repo` 路径提供服务的非裸仓库，通常要把 `/srv/repo/.git` 加入允许列表。在路径后加 `/*`，表示信任该目录下的所有仓库。要信任所有对外提供服务的仓库，可将 `uploadpack.lazyFetchTrusted` 设为字符串 `*`。
++
+此设置的值会展开：`~/<路径>` 展开为相对于用户主目录的路径，`%(prefix)/<路径>` 展开为相对于 Git 运行时安装前缀的路径。
++
+默认情况下，`upload-pack` 拒绝按需获取（见 linkgit:git-upload-pack[1] 中关于环境变量 `GIT_NO_LAZY_FETCH` 的说明），因为这样做会运行 `git fetch`，而后者可能执行由所服务仓库的配置和钩子指定的任意命令。在此列出某仓库，即告诉 `upload-pack` 该仓库可信，允许从其中配置的承诺远程仓库按需获取。这与将 `GIT_NO_LAZY_FETCH` 设为 `0` 类似，但只对匹配的仓库生效，子进程不会继承这份信任。因此，如果可信仓库通过本地路径或 `file://` URL 等方式，向同一台机器上也由 `upload-pack` 提供服务的承诺远程仓库按需获取，那么只有该承诺远程仓库也在此列表中时，才允许它自身继续按需获取。显式设置的 `GIT_NO_LAZY_FETCH` 优先于此配置。
++
+允许按需获取的范围包括所服务仓库中配置的所有承诺远程仓库，不限于客户端通过第 2 版协议“promisor-remote”能力接受的那些仓库（见 linkgit:gitprotocol-v2[5]）。此处信任整个仓库，包括其配置，因而其中配置的承诺远程仓库也受到信任。服务器管理员有责任确认可信仓库使用的承诺远程仓库同样可靠。尤其不要把可信仓库本身设为自己的承诺远程仓库，否则 `upload-pack` 会试图从该仓库自身按需获取它所缺少的对象，这毫无意义。
++
+此项可取多个值，可通过 `git config (--global|--system) --add` 添加多个仓库。要重置可信仓库列表（例如覆盖系统配置中指定的仓库），可添加一个值为空的 `uploadpack.lazyFetchTrusted` 条目。
++
+此变量仅在受保护的配置中生效（见 <<SCOPES>>），以防不可信的仓库篡改该值。
+[]
+
+url.<base>.insteadOf::
+	如果 URL 以该值开头，Git 会将开头替换为 <base>。当一个站点提供大量仓库且支持多种访问方式，而不同用户需要使用不同方式时，用户可以指定任意等效的 URL，让 Git 自动将其改写为最适合自己的 URL，即使此前从未访问过该站点上的这个仓库也同样适用。如果有多个 insteadOf 值匹配同一 URL，使用最长的匹配项。
++
+协议限制适用于改写后的 URL。如果改写后的 URL 使用自定义协议或远程辅助程序，可能需要调整 `protocol.*.allow` 配置以允许此请求。特别是，子模块要使用的协议必须设为 `always`，默认的 `user` 不够。参见上文对 `protocol.allow` 的说明。
+
+url.<base>.pushInsteadOf::
+	推送时，如果 URL 以该值开头，Git 会将开头替换为 <base>，并向改写后的 URL 推送。当一个站点为大量仓库提供多种访问方式，且其中某些方式不允许推送时，用户可以指定只用于拉取的 URL，让 Git 在推送时自动选用合适的 URL，即使此前从未访问过该站点上的这个仓库也同样适用。如果有多个 pushInsteadOf 值匹配同一 URL，使用最长的匹配项。如果为某个远程仓库显式设置了 pushurl，Git 会对该远程仓库忽略此配置。
+[]
+
+user.name::
+user.email::
+author.name::
+author.email::
+committer.name::
+committer.email::
+	`user.name` 和 `user.email` 决定写入提交对象的 `author` 和 `committer` 字段的内容。若希望 `author` 或 `committer` 与默认身份不同，可分别设置 `author.name`、`author.email`、`committer.name` 或 `committer.email`。环境变量 `GIT_AUTHOR_NAME`、`GIT_AUTHOR_EMAIL`、`GIT_COMMITTER_NAME`、`GIT_COMMITTER_EMAIL` 和 `EMAIL` 可以覆盖这些配置。
++
+这些变量中的 `name` 按惯例指个人姓名。有关设置详见 linkgit:git-commit[1] 和 linkgit:git[1] 的环境变量一节。如果要设置用于认证的凭证，请参阅 `credential.username`。
+
+user.useConfigOnly::
+	指示 Git 只从配置中读取 `user.email` 和 `user.name`，不尝试推断默认值。例如，你有多个邮件地址，打算为每个仓库分别指定地址，可以在全局配置中设置姓名并将本选项设为 `true`。这样，在新克隆的仓库中首次提交前，Git 会提示设置邮件地址。默认为 `false`。
+
+user.signingKey::
+	若 linkgit:git-tag[1] 或 linkgit:git-commit[1] 在创建签名标签或签名提交时未自动选中所需密钥，可用此变量覆盖默认选择。此值会原样传给 gpg 的 --local-user 参数，因此可用 gpg 支持的任一方式指定密钥。如果 gpg.format 为 `ssh`，可填写 SSH 私钥路径，使用 ssh-agent 时也可填写公钥路径。还可以直接填写以 `key::` 为前缀的公钥（如“key::ssh-rsa XXXXXX identifier”）；相应私钥须能通过 ssh-agent 使用。如果未设置，Git 会调用 gpg.ssh.defaultKeyCommand（如“ssh-add -L”），尝试使用找到的第一把密钥。为兼容旧配置，以“ssh-”开头的原始密钥（如“ssh-rsa XXXXXX identifier”）仍按“key::ssh-rsa XXXXXX identifier”处理，但这种写法已弃用，请改用 `key::` 形式。
+[]
+
+versionsort.prereleaseSuffix（已弃用）::
+	`versionsort.suffix` 的旧别名，已弃用。设置了 `versionsort.suffix` 时忽略此项。
+
+versionsort.suffix::
+	即使在 linkgit:git-tag[1] 中使用版本排序，同一基础版本下带不同后缀的标签名仍按字典序排列，可能使预发布标签排在正式版之后（如“1.0-rc1”排在“1.0”之后）。此变量可指定不同后缀的标签之间的顺序。
++
+只指定一个后缀时，包含该后缀的标签名将排在对应的正式版之前。例如，设为“-rc”时，所有“1.0-rcX”标签都会排在“1.0”之前。可重复设置此变量，每次指定一个后缀；后缀在配置中的顺序即相应标签的排序顺序。例如，若“-pre”在“-rc”之前，则所有“1.0-preX”都排在任一“1.0-rcX”之前。可在后缀列表中加入空字符串，以指定正式版标签相对其他标签的位置。例如，依次指定“-rc”、“”、“-ck”、“-bfs”时，先列出所有“v4.8-rcX”，然后是“v4.8”，再是“v4.8-ckX”，最后是“v4.8-bfsX”。
++
+若多个后缀都匹配同一个标签名，按匹配起始位置最靠前的那个后缀排序。如果有多个不同后缀的匹配起点并列最靠前，采用其中最长的后缀。如果这些后缀分散在多个配置文件中，则不同后缀间的排序顺序未定义。
+[]
+
+web.browser::
+	指定某些命令可以使用的网页浏览器。目前只有 linkgit:git-instaweb[1] 和 linkgit:git-help[1] 可能会使用它。
+[]
+
+`worktree.guessRemote`::
+	如果没有指定分支，也未使用 `-b`、`-B` 或 `--detach`，`git worktree add` 默认从 HEAD 创建新分支。如果 `worktree.guessRemote` 设为 true，`worktree add` 会查找与新分支同名的远程跟踪分支。若恰好匹配一个，就以它为起点检出新分支，并将它设为新分支的上游。若匹配多个，命令失败；若没有匹配项，则从当前 `HEAD` 创建新分支。
+
+`worktree.useRelativePaths`::
+	使用相对路径（值为 "`true`" 时）或绝对路径（值为 "`false`" 时）来链接工作区。这对于仓库和工作区可能会在不同位置或环境之间移动的部署场景尤其有用。默认值为 "`false`"。
++
+请注意，将 `worktree.useRelativePaths` 设为 "`true`" 意味着同时启用 `extensions.relativeWorktrees` 配置（见 linkgit:git-config[1]），因此它将与旧版本 Git 不兼容。
+[]
+[]
+
+漏洞
+--
+当使用废弃的 `[section.subsection]` 语法时，如果 subsection 至少有一个大写字母，改变一个值将导致添加一个多行键而不是改变。例如，有以下配置
+
+--------
+  [section.subsection]
+    key = value1
+--------
+
+并运行 `git config section.Subsection.key value2` 将导致如下的结果
+
+--------
+  [section.subsection]
+    key = value1
+    key = value2
+--------
+
+
+GIT
+---
+属于 linkgit:git[1] 文档

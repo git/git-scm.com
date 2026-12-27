@@ -1,0 +1,174 @@
+git-cherry-pick(1)
+==================
+
+名稱
+--
+git-cherry-pick - 應用某些現有提交引入的更改
+
+概要
+--
+[verse]
+'git cherry-pick' [--edit] [-n] [-m <父提交編號>] [-s] [-x] [--ff]
+		  [-S[<金鑰 ID>]] <提交>...
+'git cherry-pick' (--continue | --skip | --abort | --quit)
+
+描述
+--
+
+給出一個或多個現有的提交，應用每個提交所帶來的變化，為每個提交記錄一個新的提交。這需要您的工作樹是乾淨的（沒有對 HEAD 提交的修改）。
+
+發生合併衝突時：
+
+1. 目前的分支和 `HEAD` 指標保持在最後一次成功提交的位置。
+2. 除非已指定 `--no-commit`，否則 `CHERRY_PICK_HEAD` 參照會指向引入衝突變更的那個提交。
+3. 在索引檔案和您的工作樹中，更改應用得很乾淨的路徑都被更新。
+4. 對於衝突路徑，索引檔案最多記錄三個版本，詳見 linkgit:git-merge[1] 的「TRUE MERGE」一節。工作樹檔案中會用常見的衝突標記 `<<<<<<<` 和 `>>>>>>>` 標出衝突內容。
+5. 不做其他修改。
+
+合併衝突的處理方式，請參閱 linkgit:gitmergeconflicts[7]（或執行 `git help mergeconflicts`）。
+
+選項
+--
+<提交>...::
+	要揀選的提交。若要更完整的提交拼寫方式清單，請參閱 linkgit:gitrevisions[7]。可以傳遞提交集，但預設不會進行走訪，如同指定了 `--no-walk` 選項一樣，請參閱 linkgit:git-rev-list[1]。請注意，指定範圍會將所有 `<commit>...` 引數送入同一次版本走訪（請參閱後面的範例，其中使用了 'maint master..next'）。
+
+-e::
+--edit::
+	有了這個選項，'git cherry-pick' 會讓您在提交前編輯提交訊息。
+
+--cleanup=<模式>::
+	這個選項決定了提交訊息在傳遞給提交機制之前將如何進行清理。更多細節見 linkgit:git-commit[1]。特別是，如果 '<模式>' 的值為 `scissors`，那麼在發生衝突時，`scissors` 將被附加到 `MERGE_MSG` 上。
+
+-x::
+	在記錄提交時，會在原始提交訊息中附加一行「(cherry picked from commit ...)」，以指出此變更是從哪個提交中揀選的。此操作僅適用於無衝突的揀選。若您正從私有分支中揀選提交，則請勿使用此選項，因為該資訊對接收者而言無用。反之，若是在兩個公開可見的分支之間進行揀選（例如，將開發分支中的修正回傳至舊版維護分支），則加入此資訊可能很有用。
+
+-r::
+	過去，該命令預設為做上述的 `-x`，`-r` 是停用它。現在預設是不做 `-x` ，所以這個選項是一個無用的選項。
+
+-m <親代編號>::
+--mainline <親代編號>::
+	通常您不能對一個合併進行揀選，因為您不知道合併的哪一邊應該被視為主線。這個選項指定了主線的父號（從 1 開始），允許揀選相對於指定的父號重放修改。
+
+-n::
+--no-commit::
+	通常該命令會自動建立一系列提交。此旗標會將必要的變更套用至您的工作樹與索引，以摘取每個指定的提交，而不會建立任何提交。此外，使用此選項時，您的索引無需與 HEAD 提交相符。摘取操作是針對您索引的初始狀態進行的。
++
+這在連續將多個提交的效應摘取到索引時很有用。
++
+此選項不會記錄 `CHERRY_PICK_HEAD`，因此接著直接執行 `git commit` 時，提交的作者會是你。這是刻意設計的：提交前仍可繼續修改，最後記錄的是你自己的工作，不一定是原始提交的複本。
+
+-s::
+--signoff::
+	在提交訊息的末尾新增一個 `Signed-off-by` 的結尾資訊。更多資訊見 linkgit:git-commit[1] 中的 signoff 選項。
+
+-S[<keyid>]::
+--gpg-sign[=<金鑰 ID>]::
+--no-gpg-sign::
+	GPG 簽章提交。`keyid` 引數為可選，預設為提交者身分；若指定，則必須緊貼選項，不可加入空格。`--no-gpg-sign` 可用於抵銷 `commit.gpgSign` 組態變數以及先前使用的 `--gpg-sign`。
+
+--ff::
+	如果目前 HEAD 與要揀選的提交的親代提交相同，則直接快進到該提交。
+
+--allow-empty::
+	預設情況下，揀選空提交會失敗，提示需要明確執行 `git commit --allow-empty`。此選項允許揀選時自動保留空提交。啟用 `--ff` 時，滿足快進條件的空提交即使沒有此選項也會保留。此選項僅保留原本就為空的提交，即記錄的樹與親代提交相同的提交。若某個提交因先前的提交而變為空提交，揀選仍會失敗。要強制保留此類提交，請使用 `--empty=keep`。
+
+--allow-empty-message::
+	預設情況下，對空資訊的提交進行揀選會失敗。這個選項覆蓋了這一行為，允許對空資訊的提交進行揀選。
+
+--empty=(drop|keep|stop)::
+	如何處理被挑揀的提交與目前歷史中已有的更改重複的情況。
++
+--
+`drop`;;
+	這個提交會被丟棄。
+`keep`;;
+	這個提交會被保留。暗含 `--allow-empty` 選項。
+`stop`;;
+	當提交被應用時，挑揀操作將停止，允許您檢查該提交。這是預設行為。
+--
++
+請注意，`--empty=drop` 和 `--empty=stop` 僅指定如何處理原本非空、卻因先前提交而變空的提交。若未指定 `--empty=keep` 或 `--allow-empty` 選項，原本即為空的提交仍會導致挑揀失敗。
++
+
+--keep-redundant-commits::
+	已棄用，是 `--empty=keep` 的同義詞。
+
+--strategy=<策略>::
+	使用指定的合併策略。應該只使用一次。詳見 linkgit:git-merge[1] 中的合併策略部分。
+
+-X<選項>::
+--strategy-option=<選項>::
+	將合併策略特有的選項傳遞給合併策略。詳見 linkgit:git-merge[1]。
+
+`--rerere-autoupdate`::
+`--no-rerere-autoupdate`::
+	rerere 重用已記錄的解決方案處理目前衝突並更新工作樹檔案後，允許它用相同的結果更新索引。使用 `--no-rerere-autoupdate` 可以先檢查 linkgit:git-rerere[1] 的處理結果，發現潛在的錯誤合併，再單獨執行 linkgit:git-add[1] 將結果寫入索引。
+[]
+
+序列器子命令
+------
+--continue::
+	使用 `.git/sequencer` 中的資訊繼續進行中的操作。可以用來在解決揀選或還原失敗的衝突後繼續執行。
+
+--skip::
+	跳過目前的提交，繼續進行佇列中其餘的命令。
+
+--quit::
+	忽略目前正在進行的操作。可以用來在揀選或還原失敗之後清除序列器的狀態。
+
+--abort::
+	取消操作並返回到預排序狀態。
+[]
+
+範例
+--
+`git cherry-pick master`::
+
+	應用主分支頂端的提交所引入的修改，並以這個修改建立一個新的提交。
+
+`git cherry-pick ..master`::
+`git cherry-pick ^HEAD master`::
+
+	應用所有屬於 master 但不屬於 HEAD 的祖先的提交所帶來的變化，產生新的提交。
+
+`git cherry-pick maint next ^master`::
+`git cherry-pick maint master..next`::
+
+	套用所有 `maint` 或 `next` 的祖先提交所引入的變更，但不包含 `master` 或其任何祖先。請注意，後者並非指 `maint` 以及 `master` 與 `next` 之間的所有內容；具體而言，若 `maint` 已包含在 `master` 中，則不會被使用。
+
+`git cherry-pick master~4 master~2`::
+
+	應用從 master 倒數第五個和第三個提交引入的修改，並據此建立兩個新提交。
+
+`git cherry-pick -n master~1 next`::
+
+	在工作樹和索引中應用 master 指向的倒數第二個提交和 next 指向的最後一個提交所帶來的變化，但不要用這些變化建立任何提交。
+
+`git cherry-pick --ff ..next`::
+
+	如果歷史是線性的，並且 HEAD 是 next 的祖先，則更新工作樹並將 HEAD 指標向前推進以比對 next。否則，將那些在 next 但不在 HEAD 中的提交所帶來的變化套用至目前分支，為每個新變化建立一個新的提交。
+
+`git rev-list --reverse master -- README | git cherry-pick -n --stdin`::
+
+	將主幹分支上所有觸及 README 的提交所帶來的變化套用至工作樹和索引中，這樣就可以檢查結果，並在合適的時候做成一個新的提交。
+
+下列序列嘗試將修補檔回補，但因該修補檔所適用的程式碼變更過多而中止，隨後再試一次，這次會更謹慎地比對上下文行。
+
+------------
+$ git cherry-pick topic^             <1>
+$ git diff                           <2>
+$ git cherry-pick --abort            <3>
+$ git cherry-pick -Xpatience topic^  <4>
+------------
+<1> 套用 `git show topic^` 所顯示的變更。在本範例中，修補檔無法乾淨套用，因此衝突資訊會寫入索引與工作樹，且不會產生新的提交。
+<2> 總結待合併的變更
+<3> 取消 cherry-pick。換句話說，返回到 cherry-pick 前的狀態，保留工作樹中任何本機修改。
+<4> 嘗試再次套用 `topic^` 引入的變更，花費額外時間以避免基於上下文行匹配錯誤所導致的問題。
+
+另請參見
+----
+linkgit:git-revert[1] linkgit:gitmergeconflicts[7]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

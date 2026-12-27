@@ -1,0 +1,209 @@
+git-range-diff(1)
+=================
+
+NAMN
+----
+git-range-diff - Jämför två incheckningsintervall (d.v.s. två versioner av en gren)
+
+SYNOPSIS
+--------
+[synopsis]
+git range-diff [--color=[<when>]] [--no-color] [<diff-options>]
+	[--no-dual-color] [--creation-factor=<factor>]
+	[--left-only | --right-only] [--diff-merges=<format>]
+	[--remerge-diff] [--no-notes | --notes[=<ref>]]
+	( <range1> <range2> | <rev1>...<rev2> | <base> <rev1> <rev2> )
+	[[--] <path>...]
+
+BESKRIVNING
+-----------
+
+Kommandot visar skillnaderna mellan två versioner av en patchserie, eller mer generellt två incheckningsintervall (ignorerar sammanslagningsincheckningar).
+
+In the presence of _<path>_ arguments, these commit ranges are limited accordingly.
+
+To that end, it first finds pairs of commits from both commit ranges that correspond with each other. Two commits are said to correspond when the diff between their patches (i.e. the author information, the commit message and the commit diff) is reasonably small compared to the patches' size. See 'Algorithm' below for details.
+
+Slutligen, visas listan över matchande incheckningar i ordningen för det andra incheckningsintervallet, där omatchade incheckningar infogas precis efter att alla deras föregångare har visats.
+
+Det finns tre sätt att ange incheckningsintervallen:
+
+- `<range1> <range2>`: Either commit range can be of the form `<base>..<rev>`, `<rev>^!` or `<rev>^-<n>`. See 'SPECIFYING RANGES' in linkgit:gitrevisions[7] for more details.
+
+- `<rev1>...<rev2>`. Detta motsvarar `<rev2>..<rev1> <rev1>..<rev2>`.
+
+- `<bas> <rev1> <rev2>`: Detta motsvarar `<bas>..<rev1> <bas>..<rev2>`.
+
+ALTERNATIV
+----------
+`--no-dual-color`::
+	När incheckningsdifferenserna skiljer sig åt återskapar `git range-diff` de ursprungliga differnas färg och lägger till yttre -/+ diff-markörer med *bakgrunden* röd/grön för att göra det lättare att se t.ex. när det skedde en ändring i exakt vilka rader som lades till.
++
+Additionally, the commit diff lines that are only present in the first commit range are shown "dimmed" (this can be overridden using the `color.diff.<slot>` config setting where _<slot>_ is one of `contextDimmed`, `oldDimmed` and `newDimmed`), and the commit diff lines that are only present in the second commit range are shown in bold (which can be overridden using the config settings `color.diff.<slot>` with _<slot>_ being one of `contextBold`, `oldBold` or `newBold`).
++
+Det kallas i `range-diff` för "dubbel färgning". Använd `--no-dual-color` för att återgå till att färga alla linjer enligt de yttre diff-markörerna (och helt ignorera den inre diff-markören när det gäller färg).
+
+`--creation-factor=<percent>`::
+	Set the creation/deletion cost fudge factor to _<percent>_. Defaults to 60. Try a larger value if `git range-diff` erroneously considers a large change a total rewrite (deletion of one commit and addition of another), and a smaller one in the reverse case. See the 'Algorithm' section below for an explanation of why this is needed.
+
+`--left-only`::
+	Suppress commits that are missing from the first specified range (or the "left range" when using the `<rev1>...<rev2>` form).
+
+`--right-only`::
+	Suppress commits that are missing from the second specified range (or the "right range" when using the `<rev1>...<rev2>` form).
+
+`--diff-merges=<format>`::
+	I stället för att ignorera sammanslagningsincheckningar, generera diffar för dem med hjälp av motsvarande `--diff-merges=<format>`-alternativ i linkgit:git-log[1], och inkludera dem i jämförelsen.
++
+Obs: I vanliga fall är `remerge`-läget det mest naturliga att använda, eftersom det bara visar skillnaden utöver vad Gits sammanslagnings-maskineri skulle ha producerat. Med andra ord, om en sammanslagningsincheckning är resultatet av en icke-konfliktfylld `git merge`, kommer `remerge`-läget att representera det med en tom skillnad.
+
+`--remerge-diff`::
+	Bekvämlighetsalternativ, motsvarande `--diff-merges=remerge`.
+
+`--notes[=<ref>]`::
+`--no-notes`::
+	Denna flagga skickas till `git log`-programmet (se linkgit:git-log[1]) som genererar patcharna.
+
+`<range1> <range2>`::
+	Compare the commits specified by the two ranges, where _<range1>_ is considered an older version of _<range2>_.
+
+`<rev1>...<rev2>`::
+	Motsvarar att skicka `<rev2>..<rev1>` och `<rev1>..<rev2>`.
+
+`<base> <rev1> <rev2>`::
+	Equivalent to passing `<base>..<rev1>` and `<base>..<rev2>`. Note that _<base>_ does not need to be the exact branch point of the branches. Example: after rebasing a branch `my-topic`, `git range-diff my-topic@{u} my-topic@{1} my-topic` would show the differences introduced by the rebase.
+
+`git range-diff` also accepts the regular diff options (see linkgit:git-diff[1]), most notably the `--color[=<when>]` and `--no-color` options. These options are used when generating the "diff between patches", i.e. to compare the author, commit message and diff of corresponding old/new commits. There is currently no means to tweak most of the diff options passed to `git log` when generating those patches.
+
+UTMATNINGSSTABILITET
+--------------------
+
+Utdata från kommandot `range-diff` kan komma att ändras. Det är avsett att vara människoläsbar högnivåutdata, inte något som kan användas i olika versioner av Git för att få en textmässigt stabil `range-diff` (i motsats till något som `--stable`-alternativet till linkgit:git-patch-id[1]). Det finns inte heller någon motsvarighet till linkgit:git-apply[1] för `range-diff`; utdata är inte avsett att vara maskinläsbart.
+
+Detta gäller särskilt när man anger diff-alternativ. För närvarande kan vissa alternativ, som `--stat`, som en bieffekt ge utdata som är ganska värdelösa för `range-diff`. Framtida versioner av `range-diff` kan lära sig att tolka sådana alternativ på ett sätt som är specifikt för `range-diff` (t.ex. att `--stat` producerar människoläsbar utdata som sammanfattar hur diffstaten har ändrats).
+
+KONFIGURATION
+-------------
+Det här kommandot använder inställningarna `diff.color.*` och `pager.range-diff` (den senare är aktiverad som standard). Se linkgit:git-config[1].
+
+
+EXEMPEL
+-------
+
+När en ombasering kräver att sammanslagningskonflikter löses, jämför ändringarna som introducerats av ombaseringen direkt efteråt med hjälp av:
+
+------------
+$ git range-diff @{u} @{1} @
+------------
+
+
+En typisk utdata från `git range-diff` skulle se ut så här:
+
+------------
+-:  ------- > 1:  0ddba11 Förbered dig på det oundvikliga!
+1:  c0debee = 2:  cab005e Lägg till ett användbart meddelande i början
+2:  f00dbal ! 3:  decafe1 Beskriv en bugg
+    @@ -1,3 +1,3 @@
+     Author: A U Thor <author@example.com>
+
+    -TODO: Beskriv en bugg
+    +Beskriv en bugg
+    @@ -324,5 +324,6
+      Detta är förväntat.
+
+    -+Det oväntade är att den också kommer att krascha.
+    ++Oväntat kraschar den också. Detta är en bugg, och juryn är'
+    ++fortfarande ute efter hur man bäst åtgärdar den. Se ärende #314 för mer information.
+
+      Contact
+3:  bedead < -:  ------- TO-UNDO
+------------
+
+I det här exemplet, finns det 3 gamla och 3 nya incheckningar, där utvecklaren tog bort den tredje, lade till en ny före de två första och modifierade incheckningsmeddelandet för den andra incheckningen såväl som dess diff.
+
+När utdata skickas till en terminal, är den färgkodad som standard, precis som vanlig `git diff` utdata. Dessutom är den första raden (som lägger till en incheckning) grön, den sista raden (som tar bort en incheckning) är röd, den andra raden (med perfekt matchning) är gul som incheckningshuvudet i `git show` utdata, och den tredje raden färgar den gamla incheckningen röd, den nya grön och resten som `git show`s incheckningshuvuden.
+
+En naiv färgkodad diff av diffar är faktiskt lite svår att läsa, eftersom den färgar hela raderna röda eller gröna. Raden som lade till "Vad är oväntat" i den gamla incheckningen är till exempel helt röd, även om avsikten med den gamla incheckningen var att lägga till något.
+
+För att underlätta detta använder `range` läget `--dual-color` som standard. I det här läget behåller diff-värdena de ursprungliga färgerna och prefixerar raderna med -/+ markörer som har sin *bakgrund* röd eller grön, för att göra det tydligare att de beskriver hur själva diffen ändrades.
+
+
+Algoritm
+--------
+
+Den allmänna idén är denna: vi genererar en kostnadsmatris mellan incheckningar i båda incheckningsintervallen, och löser sedan den lägsta kostnadstilldelningen.
+
+Kostnadsmatrisen fylls i så här: för varje par av incheckningar genereras båda differna och "diffen av differ" genereras, med 3 kontextrader, sedan används antalet rader i den diffen som kostnad.
+
+För att undvika falska positiva resultat (t.ex. när en patch har tagits bort och en orelaterad patch har lagts till mellan två iterationer av samma patchserie), utökas kostnadsmatrisen för att möjliggöra detta, genom att lägga till fasta kostnadsposter för grossistborttagningar/tillägg.
+
+Exempel: Låt incheckningar `1--2` vara den första iterationen i en patchserie och `A--C` den andra iterationen. Låt oss anta att `A` är ett urval av `2` och `C` är ett urval av `1` men med en liten modifiering (t.ex. ett rättat stavfel). Visualisera incheckningar som en tvådelad graf:
+
+------------
+    1            A
+
+    2            B
+
+		 C
+------------
+
+Vi letar efter en "bästa" förklaring av den nya serien i termer av den gamla. Vi kan representera en "förklaring" som en kant i grafen:
+
+
+------------
+    1            A
+	       /
+    2 --------'  B
+
+		 C
+------------
+
+Denna förklaring kommer "gratis" eftersom det inte skedde någon förändring. På liknande sätt skulle `C` kunna förklaras med `1`, men det har en viss kostnad c>0 på grund av modifieringen:
+
+------------
+    1 ----.      A
+	  |    /
+    2 ----+---'  B
+	  |
+	  `----- C
+	  c>0
+------------
+
+Matematiskt sett letar vi efter någon form av tvådelad matchning med minimal kostnad; `1` matchas mot `C` till en viss kostnad, etc. Den underliggande grafen är i själva verket en komplett tvådelad graf; kostnaden vi associerar med varje kant är storleken på skillnaden mellan de två incheckningarnas patchar. För att även förklara nya incheckningar introducerar vi attrapp-noder på båda sidor:
+
+------------
+    1 ----.      A
+	  |    /
+    2 ----+---'  B
+	  |
+    o     `----- C
+	  c>0
+    o            o
+
+    o            o
+------------
+
+Kostnaden för en kant `o--C` är storleken på `C`s diff, modifierad med en fudgefaktor som bör vara mindre än 100%. Kostnaden för en kant `o--o` är gratis. Fudgefaktorn är nödvändig eftersom även om `1` och `C` inte har något gemensamt, kan de fortfarande dela några tomma rader och liknande, vilket möjligen gör tilldelningen `1--C`, `o--o` något billigare än `1--o`, `o--C` även om `1` och `C` inte har något gemensamt. Med fudgefaktorn kräver vi en mycket större gemensam del för att betrakta patchar som motsvarande.
+
+Den totala tiden som behövs för att beräkna denna algoritm är den tid som behövs för att beräkna n+m incheckningsdifferenser och sedan n*m patchdifferenser, plus den tid som behövs för att beräkna den lägsta kostnadstilldelningen mellan n och m differenser. Git använder en implementering av Jonker-Volgenant-algoritmen för att lösa tilldelningsproblemet, som har kubisk körtidskomplexitet. Matchningen som hittas i det här fallet kommer att se ut så här:
+
+------------
+    1 ----.      A
+	  |    /
+    2 ----+---'  B
+       .--+-----'
+    o -'  `----- C
+	  c>0
+    o ---------- o
+
+    o ---------- o
+------------
+
+
+SE ÄVEN
+-------
+linkgit:git-log[1]
+
+GIT
+---
+En del av linkgit:git[1]-sviten

@@ -1,0 +1,839 @@
+git-pull(1)
+===========
+
+名稱
+--
+git-pull - 從另一個儲存庫或本機分支擷取並與之整合
+
+
+概要
+--
+[synopsis]
+git pull [<選項>] [<儲存庫> [<參照規格>...]]
+
+
+描述
+--
+
+將遠端儲存庫中的更改整合到目前分支中。
+
+首先，`git pull` 會使用相同引數（不包括 merge 選項）執行 `git fetch`，以抓取遠端分支。然後它會決定要整合哪個遠端分支：如果您執行 `git pull` 時不帶引數，則預設使用目前分支的 <<UPSTREAM-BRANCHES,upstream>>。之後，它會將該分支整合到目前分支中。
+
+將遠端分支整合至目前分支共有 4 種主要方式：
+
+1. `git pull --ff-only` 只會執行「快進」更新：如果您的本機分支已經與遠端分支發生分叉，它就會失敗。這是預設行為。
+2. `git pull --rebase` 會執行 `git rebase`
+3. `git pull --no-rebase` 會執行 `git merge`。
+4. `git pull --squash` 會執行 `git merge --squash`
+
+您也可以透過設定 `pull.rebase`、`pull.squash` 或 `pull.ff` 選項來指定自己偏好的行為。
+
+若合併或重定基底時發生暫時不想處理的衝突，可分別用 `git merge --abort` 或 `git rebase --abort` 安全地中止操作。合併衝突的處理方式，請參閱 linkgit:gitmergeconflicts[7]（或執行 `git help mergeconflicts`）。
+
+選項
+--
+
+_<儲存庫>_::
+	要從之拉取的「remote」儲存庫。此參數可為 URL（見下方 <<URLS,GIT URLS>> 一節）或遠端參照（見下方 <<REMOTES,遠端>> 一節）。
++
+預設為目前分支已設定的上游分支；如果沒有，則為 `origin`。關於如何設定上游分支，請參見下文 <<UPSTREAM-BRANCHES,UPSTREAM BRANCHES>>。
+
+<參照規格>::
+	要獲取並整合到目前分支中的分支或其他參照，例如 `git pull origin main` 中的 `main`。預設值為目前分支設定的上游分支。
++
+這可以是一個分支、標籤或其他參照集合。完整語法請參見下文「Options related to fetching」下的 <<fetch-refspec,_<refspec>_>>，而 <<DEFAULT-BEHAVIOUR,DEFAULT BEHAVIOUR>> 則說明 `git pull` 如何使用此引數來決定要整合的遠端分支。
+
+`-q`::
+`--quiet`::
+	這將被傳遞給底層的 git-fetch，以便在傳輸過程中抑制報告，以及底層的 git-merge，以便在合併過程中抑制輸出。
+
+`-v`::
+`--verbose`::
+	將 `--verbose` 傳給 git-fetch 和 git-merge。
+
+`--recurse-submodules[=(yes|on-demand|no)]`::
+`--no-recurse-submodules`::
+	這個選項控制是否應該獲取已填充子模組的新提交，以及是否應該更新活動子模組的工作樹（見linkgit:git-fetch[1], linkgit:git-config[1] 和 linkgit:gitmodules[5]）。
++
+如果簽出是透過重定基底完成的，那麼本機子模組的提交也會被重定基底。
++
+如果透過合併執行更新，則會解決子模組衝突並簽出解決後的結果。
+
+與合併有關的選項
+~~~~~~~~
+
+:git-pull: 1
+
+`--commit`::
+`--no-commit`::
+	執行合併並提交結果。可用此選項覆蓋 `--no-commit`。
+ifdef::git-pull[]
+	只有在合併的時候才有用。
+endif::git-pull[]
++
+使用 `--no-commit` 時，執行合併並在建立合併提交前停下，以便在提交前檢查並進一步調整合並結果。
++
+快進更新不會建立合併提交，因此 `--no-commit` 無法讓快進操作停下。如果要確保合併命令不會更改目前分支，請同時使用 `--no-ff` 和 `--no-commit`。
+
+`--edit`::
+`-e`::
+`--no-edit`::
+	在提交成功的機械式合併之前，請呼叫編輯器以進一步編輯自動產生的合併訊息，讓使用者能說明並為該合併提供理由。可使用 `--no-edit` 選項來接受自動產生的訊息（但通常不建議這麼做）。
+ifndef::git-pull[]
+如果您在命令列中用 `-m` 選項給出一個草稿資訊，並想在編輯器中編輯它，`--edit`（或 `-e`）選項仍然有用。
+endif::git-pull[]
++
+舊的指令稿可能依賴不允許使用者編輯合併日誌訊息的歷史行為。執行 `git merge` 時，它們會看到編輯器被開啟。為了讓這些指令稿更容易調整至更新後的行為，可以在指令稿開頭將環境變數 `GIT_MERGE_AUTOEDIT` 設為 `no`。
+
+`--cleanup=<模式>`::
+	此選項決定在提交前如何清理合併訊息。更多細節請參閱 linkgit:git-commit[1]。此外，若 `<mode>` 設為 `scissors`，在發生合併衝突時，scissors 將附加至 `MERGE_MSG`，再傳遞給提交機制。
+
+ifdef::git-merge[]
+`--ff`::
+`--no-ff`::
+`--ff-only`::
+	指定待合入的歷史已經是目前歷史的後代時如何合併。預設為 `--ff`。例外是合併一個未存放在 `refs/tags/` 階層結構中常規位置的附註標籤（可以帶簽名），此時預設採用 `--no-ff`。
+endif::git-merge[]
+ifdef::git-pull[]
+`--ff-only`::
+	僅當本機歷史沒有分叉時才更新到新歷史。若未透過 `--rebase` 系列選項指定如何整合分叉的歷史，這就是預設行為。
+
+`--ff`::
+`--no-ff`::
+	當合並而不是重定基底時，指定當被合併的歷史已經是目前歷史的後代時如何處理合併。如果要求合併，`--ff` 是預設的，除非合併的是一個有註解的（可能是有簽名的）標籤，而這個標籤沒有儲存在 `refs/tags/` 階層結構中的自然位置，此時，假定 `--no-ff`。
+endif::git-pull[]
++
+如果使用 `--ff`，可能的話，以快進方式解決合併問題（只更新分支指標以比對合併後的分支；不建立合併提交）。當不可能時（當合並的歷史不是目前歷史的後代），建立一個合併提交。
++
+使用 `--no-ff`，在所有情況下都建立一個合併提交，即使該合併可以作為一個快進解決。
+ifdef::git-merge[]
++
+使用 `--ff-only` 時，若可能則以快進方式解決合併；若不可能，則拒絕合併並退出，且狀態碼非零。
+endif::git-merge[]
+
+`-S[<key-id>]`::
+`--gpg-sign[=<金鑰 ID>]`::
+`--no-gpg-sign`::
+	對產生的合併提交進行 GPG 簽名。`<key-id>` 引數為可選，預設為提交者身分；若指定，必須緊貼選項且不可有空格。`--no-gpg-sign` 可用於抵銷 `commit.gpgSign` 組態變數以及早期的 `--gpg-sign`。
+
+`--log[=<n>]`::
+`--no-log`::
+	除了分支名稱外，日誌訊息中最多包含來自正在合併的實際提交中至多 _<n>_ 個提交的單行描述。另請參見 linkgit:git-fmt-merge-msg[1]。
+ifdef::git-pull[]
+	只有在合併的時候才有用。
+endif::git-pull[]
++
+使用 `--no-log` 時，不列出所合併各提交的單行說明。
+
+ifdef::git-commit[]
+`-s`::
+endif::git-commit[]
+`--signoff`::
+`--no-signoff`::
+	在提交日誌訊息的末尾，由提交者新增「Signed-off-by」結尾資訊。簽名的意義取決於您正在提交至的專案。例如，它可能證明提交者擁有在專案授權下提交作品的權利，或同意某些貢獻者聲明，例如開發者來源證明（Developer Certificate of Origin）。（請參見 Linux 核心與 Git 專案所使用的證書：https://developercertificate.org。）請查閱您正在貢獻的專案之文件或領導團隊，以了解該專案如何使用簽名。
++
+`--no-signoff` 可取消命令列中先前指定的 `--signoff`。
++
+Git 沒有（也不會有）一個組態變數用於預設啟用 `--signoff` 命令列選項；更多細節參見 linkgit:gitfaq[7] 中的 `commit.signoff` 項目。
+[]
+
+`--stat`::
+`-n`::
+`--no-stat`::
+	在合併結束時顯示一個差異狀態。差異狀態也由組態選項merge.stat控制。
++
+使用 `-n` 或 `--no-stat` 時，不在合併結束時顯示差異統計。
+
+`--compact-summary`::
+	在合併結束時顯示簡潔摘要。
+
+`--squash`::
+`--no-squash`::
+	產生工作樹和索引狀態，就像發生了真正的合併一樣（除了合併資訊），但不實際提交，不移動 `HEAD`，也不記錄 `$GIT_DIR/MERGE_HEAD`（以導致下一個 `git commit` 命令建立一個合併提交）。這允許您在目前分支的基礎上建立一個單一的提交，其效果與合併另一個分支相同（如果是多路分支，則更多）。
++
+使用 `--no-squash` 時，執行合併並提交結果。可用此選項覆蓋 `--squash`。
++
+使用 `--squash` 時不能同時指定 `--commit`，否則命令會失敗。
+ifdef::git-pull[]
++
+只有在合併的時候才有用。
+endif::git-pull[]
+
+`--verify`::
+`--no-verify`::
+	預設情況下，會執行 pre-merge 和 commit-msg 這兩個 hook。當指定 `--no-verify` 時，則會跳過這些 hook。另請參閱 linkgit:githooks[5]。
+ifdef::git-pull[]
+	只有在合併的時候才有用。
+endif::git-pull[]
+
+`-s <策略>`::
+`--strategy=<策略>`::
+	使用指定的合併策略；可以多次提供，以指定它們應該被嘗試的順序。如果沒有 `-s` 選項，則使用一個內建的策略清單（當合並單一頭時使用 `ort`，否則使用 `octopus`）。
+
+-X <選項>::
+`--strategy-option=<選項>`::
+	將合併策略的特定選項傳遞給合併策略。
+
+`--verify-signatures`::
+`--no-verify-signatures`::
+	驗證正在合併的側邊分支的頂端提交是否以有效金鑰簽署，即具有有效 uid 的金鑰：在預設的信任模型中，這表示簽署金鑰已由受信任的金鑰簽署。若側邊分支的頂端提交未以有效金鑰簽署，則合併會中斷。
+ifdef::git-pull[]
++
+只有在合併的時候才有用。
+endif::git-pull[]
+
+`--summary`::
+`--no-summary`::
+	分別與 `--stat` 和 `--no-stat` 同義。這兩個選項已棄用，將在未來移除。
+
+ifndef::git-pull[]
+`-q`::
+`--quiet`::
+	安靜執行。隱含 `--no-progress`。
+
+`-v`::
+`--verbose`::
+	顯示詳細輸出。
+
+`--progress`::
+`--no-progress`::
+	明確開啟/關閉進度。若兩者皆未指定，則當標準錯誤輸出連接到終端機時會顯示進度。請注意，並非所有合併策略都支援進度報告。
+
+endif::git-pull[]
+
+`--autostash`::
+`--no-autostash`::
+	在執行操作前自動建立暫存項目，將其記錄於參照 `MERGE_AUTOSTASH` 中，並在操作結束後套用。這表示您可以在髒工作樹上執行此操作。但請謹慎使用：合併成功後的最終套用暫存可能會導致非平凡衝突。
+
+`--allow-unrelated-histories`::
+	預設情況下，`git merge` 命令拒絕合併那些沒有共同祖先的歷史。當合並兩個獨立開始的專案的歷史時，這個選項可以用來覆蓋這個安全性。由於這是一個非常罕見的情況，沒有組態變數來預設啟用，也不會被新增。
+ifdef::git-pull[]
++
+只有在合併的時候才有用。
+endif::git-pull[]
+[]
+
+`-r`::
+`--rebase[=(true|merges|false|interactive)]`::
+`true`;; 獲取後，將目前分支重定基底到上游分支之上。如果上游有對應的遠端追蹤分支，並且上游自上次獲取後發生了重定基底，Git 會利用這些資訊避免對非本機修改再次重定基底。這是預設行為。
+
+`merges`;; 當設為 `merges` 時，使用 `git rebase --rebase-merges` 進行重定基底，這樣本機的合併提交就會包含在重定基底中（詳見 linkgit:git-rebase[1]）。
+`false`;; 將上游分支合併到目前分支。
+`interactive`;; 啟用重定基底的互動模式。
+
++
+如果您想讓 `git pull` 總是使用 `--rebase` 而不是合併，請參見 linkgit:git-config[1] 中的 `pull.rebase`, `branch.<分支名稱>.rebase` 和 `branch.autoSetupRebase`。
++
+[NOTE]
+這是一個潛在的「危險」操作模式。它會重寫歷史，若你已發布該歷史，這並不明顯有利。除非你已仔細閱讀 linkgit:git-rebase[1]，否則請「不要」使用此選項。
+
+`--no-rebase`::
+	這是 `--rebase=false` 的簡寫。
+
+與獲取有關的選項
+~~~~~~~~
+
+`--all`::
+`--no-all`::
+	抓取所有遠端儲存庫，但跳過設定了 `remote.<name>.skipFetchAll` 的儲存庫。此選項覆蓋 `fetch.all` 設定。
+
+`-a`::
+`--append`::
+	在 `.git/FETCH_HEAD` 的現有內容中新增獲取的參照名稱和物件名稱。如果沒有這個選項，`.git/FETCH_HEAD` 中的舊資料將被覆蓋。
+
+`--atomic`::
+	使用原子交易來更新本機參照。要麼所有參照都會更新，要麼在發生錯誤時，則沒有任何參照被更新。
+
+`--depth=<深度>`::
+	限制從每個遠端分支歷史的頂端抓取指定數量的提交。如果抓取至由 `git clone` 以 `--depth=<depth>` 選項建立的「淺層」儲存庫（見 linkgit:git-clone[1]），則加深或縮短歷史至指定數量的提交。深化後提交的標籤不會被抓取。
+
+`--deepen=<深度>`::
+	類似於 `--depth`，唯其指定的是從目前淺度拓製邊界起算的提交數，而非從各遠端分支歷史的末端起算。
+
+`--shallow-since=<日期>`::
+	加深或縮短淺層儲存庫的歷史，以包含在<日期>之後所有可觸及的提交。
+
+`--shallow-exclude=<參照>`::
+	深化或縮短淺層儲存庫的歷史，以排除從指定的遠端分支或標籤可達的提交。此選項可指定多次。
+
+`--unshallow`::
+	如果來源儲存庫是完整的，將淺層資源庫轉換為完整的儲存庫，消除淺層儲存庫帶來的所有限制。
++
+如果來源儲存庫是淺層的，請盡可能多地抓取，使目前儲存庫的歷史與來源儲存庫相同。
+
+`--update-shallow`::
+	預設情況下，當從淺層儲存庫獲取時，`git fetch` 會拒絕需要更新 .git/shallow 的參照。這個選項更新了 .git/shallow 並接受這樣的參照。
+
+`--negotiation-restrict=(<提交>|<萬用字元模式>)`::
+`--negotiation-tip=(<提交>|<萬用字元模式>)`::
+	預設情況下，Git 會向伺服器報告所有本機參照可達的提交，以尋找共同提交，試圖減少待接收的封裝檔大小。若已指定，Git 將僅報告從給定頂端可達的提交。這在使用者知道哪個本機參照可能與正在獲取的上游參照有共同提交時，有助於加快獲取速度。
++
+`--negotiation-restrict` 是該選項的首選名稱；`--negotiation-tip` 也可作為同義詞使用。
++
+此選項可指定多次；若如此，Git 將報告自任一指定提交可達之提交。
++
+此選項的引數可為參照名稱的萬用字元、參照，或提交的（可能縮寫的）SHA-1。指定萬用字元相當於多次指定此選項，一次對應每個相符的參照名稱。
++
+另請參見在 linkgit:git-config[1] 中記載的 `fetch.negotiationAlgorithm` 和 `push.negotiate` 組態變數，以及下面的 `--negotiate-only` 選項。
+
+`--negotiation-include=(<提交>|<萬用字元模式>)`::
+	確保在擷取協商期間，給定末端處的提交始終作為「have」行傳送，而不論協商演算法選擇了什麼。這可確保從特定參照可達的共同歷史始終被考慮，即使 `--negotiation-restrict` 限制了末端集合，或協商演算法原本會跳過它們。
++
+該選項可以指定多次；此時每個提交都會無條件傳送。
++
+引數可以是精確的參照名（例如 `refs/heads/release`）、物件雜湊，或者通配模式（例如 `refs/heads/release/{asterisk}`）。其模式語法與 `--negotiation-restrict` 相同。
++
+如果使用 `--negotiation-restrict`，會先用該選項限制 have 集合，再將 `--negotiation-include` 指定的末端加入其中。
++
+如果命令列中未指定該選項，則改用目前遠端的所有 `remote.<name>.negotiationInclude` 組態值。
+
+`--negotiate-only`::
+	不要從伺服器抓取任何內容，而是印出所提供的 `--negotiation-restrict=` 引數中，本機與伺服器共有的祖先。
++
+此選項與 `--recurse-submodules=(yes|on-demand)` 不相容。Git 在內部使用此功能實作 `push.negotiate` 組態選項，見 linkgit:git-config[1]。
+
+`--dry-run`::
+	顯示會做什麼，而不做任何改變。
+
+`--porcelain`::
+	將輸出結果以易於解析的格式印出到標準輸出，供指令稿使用。詳情見 linkgit:git-fetch[1] 中的輸出部分。
++
+此選項與 `--recurse-submodules=(yes|on-demand)` 不相容，且優先於 `fetch.output` 組態選項。
+
+`--filter=<篩選規格>`::
+	使用部分拓製功能，請求伺服器根據指定的物件篩選器傳送可達物件的子集。使用 `--filter` 時，提供的 _<filter-spec>_ 用於部分獲取。
++
+如果使用 `--filter=auto`，篩選規格將透過合併伺服器為用戶端接受的承諾遠端儲存庫所公告的篩選規格來自動確定（參見 linkgit:gitprotocol-v2[5] 和 linkgit:git-config[1] 中的 `promisor.acceptFromServer` 組態選項）。
++
+有關其他所有可用篩選規格的詳細資訊，請參閱 linkgit:git-rev-list[1] 中的 `--filter=<filter-spec>` 選項。
++
+例如，`--filter=blob:none` 會篩選掉所有 blob（檔案內容），直到 Git 需要它們為止。此外，`--filter=blob:limit=<size>` 會篩選掉大小至少為 _<size>_ 的所有 blob。
+
+ifndef::git-pull[]
+`--write-fetch-head`::
+`--no-write-fetch-head`::
+	直接在 `$GIT_DIR` 下的 `FETCH_HEAD` 檔案中寫入抓取的遠端參照清單。這是預設的。從命令列傳遞 `--no-write-fetch-head`，告訴Git不要寫入該檔案。在 `--dry-run` 選項下，該檔案永遠不會被寫入。
+endif::git-pull[]
+
+`-f`::
+`--force`::
+ifdef::git-pull[]
+使用帶有 `<src>:<dst>` 參照規格的 `git fetch` 時，可能會拒絕更新本機分支，如 linkgit:git-fetch[1] 文件中的 _<參照規格>_ 部分所述。
+endif::git-pull[]
+ifndef::git-pull[]
+使用帶有 `<源>:<目標>` 參照規格的 `git fetch` 時，命令可能拒絕更新本機分支。詳見下文對 _<參照規格>_ 的說明。
+endif::git-pull[]
+這個選項覆蓋了該檢查。
+
+`-k`::
+`--keep`::
+	儲存下載的包。
+
+ifndef::git-pull[]
+`--multiple`::
+	允許指定幾個 <儲存庫> 和 <group> 引數。不可以指定 <參照規格>。
+
+`--auto-maintenance`::
+`--no-auto-maintenance`::
+`--auto-gc`::
+`--no-auto-gc`::
+	結束時執行 `git maintenance run --auto`，視需要自動維護儲存庫。此功能預設啟用。
+
+`--write-commit-graph`::
+`--no-write-commit-graph`::
+	在獲取後寫一個提交圖。這會覆蓋 `fetch.writeCommitGraph` 組態選項。
+endif::git-pull[]
+
+`--prefetch`::
+	修改設定的參照規格，將所有參照放到 `refs/prefetch/` 名稱空間中。參見 linkgit:git-maintenance[1] 中的 `prefetch` 任務。
+
+`-p`::
+`--prune`::
+	獲取前，移除遠端已不存在的遠端追蹤參照。僅因預設自動跟隨標籤或 `--tags` 而抓取的標籤不在清理範圍內。透過明確參照規格抓取的標籤則會一併清理，無論該規範來自命令列還是遠端設定（例如用 `--mirror` 拓製的儲存庫）。指定 `--prune-tags` 等同於提供標籤參照規格。
+ifndef::git-pull[]
++
+詳見下文的 <<PRUNING,剪枝>> 一節。
+
+`-P`::
+`--prune-tags`::
+	在獲取之前，如果 `--prune` 被啟用，則刪除任何不再存在於遠端的本機標籤。這個選項應該更謹慎使用，與 `--prune` 不同，它將刪除任何已經建立的本機參照（本機標籤）。這個選項是與 `--prune` 一起提供明確的標籤參照規格的速記形式，見其文件中關於這個的討論。
++
+詳見下文的 <<PRUNING,剪枝>> 一節。
+
+endif::git-pull[]
+
+ifndef::git-pull[]
+`-n`::
+endif::git-pull[]
+`--no-tags`::
+	預設情況下，指向從遠端儲存庫下載的物件的標籤會被抓取並存儲到本機。此選項可停用此種自動標籤追蹤。遠端的預設行為可透過 `remote.<名稱>.tagOpt` 設定來指定。請參閱 linkgit:git-config[1]。
+
+ifndef::git-pull[]
+`--refetch`::
+	這個選項不是與伺服器協商以避免傳輸本機已經存在的提交和相關物件，而是像一個新的拓製那樣獲取所有物件。當篩選器定義發生變化時，使用此選項重新應用設定中的部分拓製篩選器或使用 `--filter=`。自動獲取後的維護將執行物件資料庫包的整合，以刪除任何重複的物件。
+endif::git-pull[]
+
+`--refmap=<參照規格>`::
+	當抓取命令列上列出的參照時，使用指定的參照規格（可以是多個）來對映參照到遠端追蹤分支，而不是遠端儲存庫的 `remote.*.fetch` 組態變數的值。為 `--refmap` 選項提供一個空的 `<參照規格>` 會導致Git忽略設定的參照規格，而完全依賴作為命令列引數提供的參照規格。詳見 "設定的遠端追蹤分支" 一節。
+
+`-t`::
+`--tags`::
+	從遠端抓取所有標籤（即，將遠端標籤 `refs/tags/*` 抓取為同名的本機標籤），除此之外，還可以抓取其他東西。單獨使用這個選項，即使使用了 --prune，也不會對標籤進行修剪（儘管標籤是一個明確了無論如何也要刪除的參照規格目標，見 `--prune` 選項）。
+
+ifndef::git-pull[]
+`--recurse-submodules[=(yes|on-demand|no)]`::
+	這個選項控制是否以及在什麼條件下，子模組的新提交也應該被獲取。當走訪子模組時，`git fetch` 總是試圖獲取 "改變的" 子模組，也就是說，一個子模組的提交被新獲取的父項目提交所引用，但在本機的子模組拓製中卻沒有。一個改變了的子模組可以被獲取，只要它在本機存在，例如在 `$GIT_DIR/modules/`（見linkgit:gitsubmodules[7]）；如果上游添加了一個新的子模組，該子模組不能被獲取，直到它被拓製，例如透過 `git submodule update`。
++
+當設為 `on-demand` 時，只獲取已改變的子模組。當設為 `yes` 時，所有已填充的子模組都被獲取，同時未填充和已改變的子模組也被獲取。當設為 `no` 時，子模組永遠不會被獲取。
++
+當未指定時，如果設定了 `fetch.recurseSubmodules`，則使用該值（見linkgit:git-config[1]），如果未設定則預設為 `on-demand`。當這個選項被使用而沒有任何值時，它預設為 `yes`。
+endif::git-pull[]
+
+`-j <n>`::
+`--jobs=<n>`::
+	將所有形式的抓取平行化，每次最多執行 _<n>_ 個任務。
++
+值為 0 將使用某個合理的預設值。
++
+若指定了 `--multiple` 選項，不同的遠端將被平行獲取。如果多個子模組被取走，它們將平行獲取。要獨立控制它們，使用設定 `fetch.parallel` 和 `submodule.fetchJobs`（見linkgit:git-config[1]）。
++
+通常情況下，並行的遞迴與多遠端抓取會更快。預設情況下，抓取是依序執行，而非並行。
+
+ifndef::git-pull[]
+`--no-recurse-submodules`::
+	停用子模組的遞迴獲取（這與使用 `--recurse-submodules=no` 選項的效果相同）。
+endif::git-pull[]
+
+`--set-upstream`::
+	若遠端抓取成功，則新增上游（追蹤）參照，供無引數的 linkgit:git-pull[1] 與其他命令使用。更多資訊請參閱 linkgit:git-config[1] 中的 `branch.<name>.merge` 與 `branch.<name>.remote`。
+
+ifndef::git-pull[]
+`--submodule-prefix=<路徑>`::
+	在資訊性訊息（例如「抓取子模組 foo」）中印出的路徑前，加上 _<路徑>_。此選項在遞迴子模組時會於內部使用。
+
+`--recurse-submodules-default=(yes|on-demand)`::
+	此選項供內部使用，暫時為 `--recurse-submodules` 選項提供一個非負的預設值。其他設定取得時如何遞迴處理子模組的方式（例如 linkgit:gitmodules[5] 和 linkgit:git-config[1] 中的設定）皆會覆蓋此選項，直接指定 `--[no-]recurse-submodules` 也是如此。
+
+`-u`::
+`--update-head-ok`::
+	預設情況下，`git fetch` 會拒絕更新與目前分支相對應的參照。此旗標可停用該檢查。這純粹是供 `git pull` 與 `git fetch` 溝通的內部用途，除非您正在實作自己的上層命令，否則不應該使用此旗標。
+endif::git-pull[]
+
+`--upload-pack <upload-pack>`::
+	當指定了參數，且要抓取的儲存庫由 `git fetch-pack` 處理時，會將 `--exec=<upload-pack>` 傳遞給該命令，以指定另一端所執行命令的非預設路徑。
+
+ifndef::git-pull[]
+`-q`::
+`--quiet`::
+	將 `--quiet` 傳給 `git-fetch-pack`，並抑制內部呼叫的其他 Git 命令的輸出。進度資訊不會寫入標準錯誤流。
+
+`-v`::
+`--verbose`::
+	顯示詳細輸出。
+endif::git-pull[]
+
+`--progress`::
+	標準錯誤輸出連接到終端機時，預設會顯示進度，除非指定 `-q`。使用此選項後，即使標準錯誤輸出未連接到終端機，也會顯示進度。
+
+`-o <選項>`::
+`--server-option=<選項>`::
+	使用通訊協定版本 2 進行通訊時，將指定的字串傳送到伺服器。指定的字串不得包含 _NUL_ 或 _LF_ 字元。伺服器對伺服器選項（包括未知選項）的處理方式因伺服器而異。當命令列中給出多個 `--server-option=<option>` 時，會依命令列中列出的順序將它們全部傳送到另一端。若命令列中未給出 `--server-option=<option>`，則改用組態變數 `remote.<name>.serverOption` 的值。
+
+`--show-forced-updates`::
+	預設情況下，Git 在獲取時檢查分支是否被強制更新。可透過 `fetch.showForcedUpdates` 停用此檢查，但 `--show-forced-updates` 可確保執行檢查。參見 linkgit:git-config[1]。
+
+`--no-show-forced-updates`::
+	預設情況下，Git 在獲取時檢查分支是否被強制更新。為提高效能，可使用 `--no-show-forced-updates`，或將 `fetch.showForcedUpdates` 設為 false 來跳過檢查。在 `git-pull` 中使用 `--ff-only` 時，嘗試快進更新前仍會檢查是否發生了強制更新。參見 linkgit:git-config[1]。
+
+`-4`::
+`--ipv4`::
+	僅使用 IPv4 地址，忽略 IPv6 地址。
+
+`-6`::
+`--ipv6`::
+	僅使用 IPv6 地址，忽略 IPv4 地址。
+[]
+
+_<儲存庫>_::
+	抓取或拉取時作為來源的遠端儲存庫。此參數可以是 URL（見下文 <<URLS,Git URL>>），也可以是遠端儲存庫的名稱（見下文 <<REMOTES,遠端儲存庫>>）。
+
+ifndef::git-pull[]
+<組>::
+	指向儲存庫清單的名稱，作為組態檔中 remotes.<組> 的值。 (參見 linkgit:git-config[1]）。
+endif::git-pull[]
+
+[[fetch-refspec]]
+<參照規格>::
+	指定要獲取哪些參照，以及要更新哪些本機參照。當命令列上沒有出現 <參照規格> 時，將從 `remote.<儲存庫>.fetch` 變數中讀取要獲取的參照
+ifndef::git-pull[]
+	(參見下文 <<CRTB,設定的遠端追蹤分支>> )。
+endif::git-pull[]
+ifdef::git-pull[]
+	(參見 linkgit:git-fetch[1] 中
+	「設定遠端追蹤分支」 一節）。
+endif::git-pull[]
++
+<參照規格> 參數的格式為可選的加號 `+`，接著是來源 <src>，接著是冒號 `:`，接著是目標 <dst>。當 <dst> 為空時，冒號可以省略。<src> 通常為參照，或包含單一 `*` 的布林式字串，用於配對一組參照，但也可能是完整書寫的十六進位物件名稱。
++
+_<參照規格>_ 的 _<源>_ 中可以包含一個 `*`，像 glob 一樣比對符合模式的參照。此時 _<源>_ 和 _<目標>_ 必須各有且僅有一個 `*`。Git 會將源參照中相符的部分代入目標中的 `*`，得到對應的目標參照。
++
+如果參照規格以 `^` 為前綴，則會被解釋為負向參照規格。這類參照規格並非指定要擷取哪些參照或更新哪些本機參照，而是指定要排除的參照。若參照至少符合一個正向參照規格，且不符合任何負向參照規格，則該參照將被視為符合。負向參照規格可用於限制模式參照規格的範圍，使其不包含特定參照。負向參照規格本身也可以是模式參照規格。然而，它們僅能包含一個 `<src>`，而不指定 `<dst>`。完整書寫的十六進位物件名稱也不受支援。
++
+`tag <標籤>` 的意思與 `refs/tags/<標籤>:refs/tags/<標籤>` 相同；它要求獲取到給定標籤的所有內容。
++
+取得與 <src> 相符的遠端參照，若 <dst> 非空字串，則嘗試更新與之相符的本機參照。
++
+不使用 `--force` 時能否更新參照，取決於獲取到哪個參照名稱空間、抓取的物件型別以及此次更新是否為快進。獲取通常遵循與推送相同的規則，見 linkgit:git-push[1] 的 `<參照規格>...` 一節。`git fetch` 特有的例外如下。
++
+在 Git 2.20 之前，抓取時即使參照規格中沒有 `+`，也未指定 `--force`，仍會接受對 `refs/tags/*` 的任何更新。這與使用 linkgit:git-push[1] 推送時的行為不同：當時從遠端抓取的標籤更新一律視為強制抓取。自 Git 2.20 起，抓取時更新 `refs/tags/*` 遵循與推送相同的規則；若未在參照規格中加上 `+`，也未指定 `--force`，更新就會遭到拒絕。
++
+與使用 linkgit:git-push[1] 推送時不同，任何在 `refs/{tags,heads}/*` 之外的更新都會被接受，在參照規格中沒有 `+`（或 `--force`），無論是將樹狀物件換成資料物件，還是將一個提交換成另一個沒有前一個提交作為祖先的提交等等。
++
+與使用 linkgit:git-push[1] 推送時不同，沒有任何設定可以修改這些規則，也沒有類似於 `pre-receive` 的 `pre-fetch` 掛鉤。
++
+就像用 linkgit:git-push[1] 推送一樣，上面描述的所有關於不允許更新的規則都可以透過在參照規格中新增一個可選的前導詞 `+` 來覆蓋（或者使用 `--force` 命令列選項）。唯一的例外是，無論如何強制都不能使 `refs/heads/*` 名稱空間接受一個非提交物件。
++
+[NOTE]
+當您想要抓取的遠端分支已知會定期回退和重定基底時，預期其新的頂端不會是上次抓取時（存於您的遠端追蹤分支中）先前頂端的後代。對於這類分支，您希望使用 `+` 號來表示需要執行非快進更新。無法透過此行為來確定或宣告哪些分支可在儲存庫中取得；執行拉取的使用者必須事先了解這是分支的預期使用模式。
+ifdef::git-pull[]
++
+[NOTE]
+在 `git pull` 命令列上直接列出多個 `<refspec>`，與在 `<repository>` 的設定中擁有多個 `remote.<repository>.fetch` 項目，以及在不提供任何明確 `<refspec>` 參數的情況下執行 `git pull` 命令，兩者之間存在差異。在命令列上明確列出的 `<refspec>` 在取得後，總是被合併至目前分支。換句話說，如果你列出一個以上的遠端參照，`git pull` 將執行多路合併（Octopus merge）。另一方面，如果你未在命令列上列出任何明確的 `<refspec>` 參數，`git pull` 將取得 `remote.<repository>.fetch` 設定中找到的所有 `<refspec>`，但僅將第一個找到的 `<refspec>` 合併至目前分支。這是因為從遠端參照執行多路合併的情況情況極為罕見，而透過一次取得多個遠端參照來追蹤多個遠端頭，通常更為實用。
+endif::git-pull[]
+[]
+
+GIT 地址[[URLS]]
+--------------
+
+通常，地址包含有關傳輸通訊協定，遠端伺服器的地址以及儲存庫路徑的資訊。對於某些傳輸通訊協定，一些資訊可能會缺失。
+
+Git 支援 ssh，git，http 和 https 通訊協定（此外，可以使用 ftp 和 ftps 進行獲取，但這效率低下且不建議使用；請勿使用）。
+
+Git 原生傳輸通訊協定（即 `git://` 地址）不進行身分驗證，在不安全的網路上應謹慎使用。
+
+以下語法可與它們搭配使用：
+
+- `ssh://[<user>@]<host>[:<port>]/<path-to-git-repo>`
+- `git://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+- `http[s]://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+- `ftp[s]://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+
+ssh 通訊協定也可以使用類似 scp 的語法：
+
+- `[<使用者名稱>@]<主機名稱>:/<Git 儲存庫路徑>`
+
+僅當第一個冒號之前沒有斜槓時才能辨識此語法。這有助於區分包含冒號的本機路徑。例如，可以將本機路徑 `foo:bar` 指定為絕對路徑，或者將 `./foo:bar` 指定為絕對路徑，以避免被誤辨識為 ssh url。
+
+ssh 和 git 通訊協定還支援 `~<使用者名稱>` 擴充：
+
+- `ssh://[<user>@]<host>[:<port>]/~<user>/<path-to-git-repo>`
+- `git://<主機地址>[:<埠>]/~<使用者名稱>/<Git 儲存庫路徑>`
+- `[<使用者名稱>@]<主機名稱>:~<使用者名稱>/<Git 儲存庫路徑>`
+
+對於本機儲存庫（Git 本身也支援），可以使用以下語法：
+
+- `/path/to/repo.git/`
+- `file:///path/to/repo.git/`
+
+ifndef::git-clone[]
+這兩種語法幾乎是等效的，除了在拓製時，前者隱含使用了 `--local` 選項。有關詳細資訊，請參閱 linkgit:git-clone[1]。
+endif::git-clone[]
+
+ifdef::git-clone[]
+這兩種語法幾乎是等效的，除了前者隱含使用了 `--local` 選項。
+endif::git-clone[]
+
+`git clone`、`git fetch` 和 `git pull`（但不包括 `git push`）也會接受合適的套件包檔案。參見 linkgit:git-bundle[1]。
+
+當 Git 不知道如何處理某種傳輸協定時，它會嘗試使用 `remote-<傳輸方式>` 遠端輔助程式（如果存在）。若要明確指定遠端輔助程式，可使用以下語法：
+
+- `<傳輸方式>::<位址>`
+
+其中，_<address>_ 可以是路徑、伺服器與路徑，或是由所呼叫的特定遠端輔助程式所辨識的任意類似 URL 的字串。有關詳細資訊，請參閱 linkgit:gitremote-helpers[7]。
+
+如果存在大量類似名稱的遠端儲存庫，並且您要為其使用不同的格式（這樣，您使用的地址將被重寫為有效的地址），則可以建立以下形式的設定：
+
+[verse]
+--
+	[url "__<實際基礎網址>__"]
+		insteadOf = _<其他基礎網址>_
+--
+
+例如，有如下：
+
+------------
+	[url "git://git.host.xz/"]
+		insteadOf = host.xz:/path/to/
+		insteadOf = work:
+------------
+
+類似「work:repo.git」或「host.xz:/path/to/repo.git」的 URL 會在任何接受 URL 的上下文中被重寫為「git://git.host.xz/repo.git」。
+
+如果您只想重寫用於推送的 URL，可以建立如下的設定區段：
+
+[verse]
+--
+	[url __<實際基礎網址>__]
+		pushInsteadOf = _<其他基礎網址>_
+--
+
+例如，有如下：
+
+------------
+	[url "ssh://example.org/"]
+		pushInsteadOf = git://example.org/
+------------
+
+類似「git://example.org/path/to/repo.git」的網址在推送時會被重寫為「ssh://example.org/path/to/repo.git」，但拉取時仍會使用原始網址。
+[]
+
+遠端儲存庫[[REMOTES]]
+----------------
+
+可以用下面的一個名稱代替URL作為 `<repository>` 的引數：
+
+* Git 組態檔中的遠端：`$GIT_DIR/config`，
+* `$GIT_DIR/remotes` 目錄下的檔案，或
+* `$GIT_DIR/branches` 目錄下的檔案。
+
+所有這些也允許您從命令列中省略refspec，因為它們都包含一個git預設使用的refspec。
+
+在組態檔中命名為 remote
+~~~~~~~~~~~~~~~
+
+您可以選擇提供您之前用 linkgit:git-remote[1]、linkgit:git-config[1] 或甚至透過手動編輯 `$GIT_DIR/config` 檔案設定的遠端名稱。這個遠端的 URL 將被用來存取儲存庫。當您沒有在命令列上提供參照規格時，這個遠端儲存庫的參照規格將被預設使用。組態檔中的項目會像這樣：
+
+------------
+	[remote "<name>"]
+		url = <URL>
+		pushurl = <pushurl>
+		push = <refspec>
+		fetch = <refspec>
+------------
+
+`<推送地址>` 僅用於推送。它是可選的，預設為 `<URL>`。向遠端推送會影響所有定義的推送地址，若未定義任何推送地址，則會推送到所有定義的地址。然而，若定義了多個地址，fetch 將僅從第一個定義的地址抓取。
+
+`$GIT_DIR/remotes` 中的命名檔案
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+您可以選擇提供 `$GIT_DIR/remotes` 中的檔名。這個檔案中的 URL 將被用來存取儲存庫。當您沒有在命令列上提供參照規格時，該檔案中的參照規格將被作為預設使用。這個檔案應該有以下格式：
+
+------------
+	URL: 上述 URL 格式之一
+	Push: <參照規格>
+	Pull: <參照規格>
+
+------------
+
+`Push:` 行被 `git push` 使用，`Pull:` 行被 `git pull` 和 `git fetch` 使用。可以為額外的分支對映指定多個 `Push:` 和 `Pull:` 行。
+
+`$GIT_DIR/branches` 中的命名檔案
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+您可以選擇提供 `$GIT_DIR/branches` 中的檔名。這個檔案中的 URL 將被用來存取儲存庫。這個檔案應該有以下格式：
+
+
+------------
+	<URL>#<head>
+------------
+
+`<URL>` 是必須的；`#<head>` 是可選的。
+
+視操作而定，若未在命令列指定參照規格，git 將使用下列其中一個。`<branch>` 是 `$GIT_DIR/branches` 中該檔案的名稱，`<head>` 預設為 `master`。
+
+git fetch 使用：
+
+------------
+	refs/heads/<來源分支>:refs/heads/<目的分支>
+------------
+
+git push 使用：
+
+------------
+	HEAD:refs/heads/<分支>
+------------
+
+
+[[UPSTREAM-BRANCHES]]
+上游分支
+----
+
+Git 中的分支可以選擇關聯一個上游遠端分支。對於遠端操作，Git 預設會使用該上游分支，例如：
+
+* 它是無引數執行 `git pull` 或 `git fetch` 時的預設目標。
+* 除少數例外情況外，它也是無引數執行 `git push` 時的預設目標。例如，您可以使用 `branch.<name>.pushRemote` 選項，將程式碼推送到與拉取時不同的遠端；並且在預設的 `push.default=simple` 模式下，您所設定的上游分支必須與目前分支同名。
+* 包括 `git checkout` 和 `git status` 在內的各種命令都會顯示，自您從上游分叉以來，目前分支與上游分支各新增了多少個提交，例如「您的分支與 'origin/main' 已分岔，且各自各有 2 和 3 個不同的提交」。
+
+上游資訊儲存在 `.git/config` 的 "`remote`" 和 "`merge`" 欄位中。例如，如果 `main` 的上游是 `origin/main`：
+
+------------
+[branch "main"]
+   remote = origin
+   merge = refs/heads/main
+------------
+
+您可以用 `git push --set-upstream <remote> <branch>` 明確設定上游分支，但 Git 往往也會自動為您設定上游，例如：
+
+* 當您拓製一個儲存庫時，Git 會自動為預設分支設定上游。
+* 如果設定了 `push.autoSetupRemote` 組態項目，那麼第一次推送某個分支時，`git push` 會自動設定其上游。
+* 使用 `git checkout <branch>` 簽出遠端追蹤分支時，會自動建立同名本機分支，並將該遠端分支設為其上游。
+
+[NOTE]
+上游分支有時也稱為「追蹤資訊」，例如「設定分支的追蹤資訊」。
+[]
+
+合併策略
+----
+
+合併機制（`git merge` 與 `git pull` 命令）允許透過 `-s` 選項來選擇後端「合併策略」。部分策略亦可接受專屬選項，可透過向 `git merge` 和/或 `git pull` 提供 `-X<選項>` 引數來傳遞。
+
+`ort`::
+	這是拉取或合併單一分支時的預設合併策略。此策略僅能使用三方合併演算法解決兩個參照。當存在多個可用於三方合併的共同祖先時，會建立共同祖先的合併樹，並將其作為三方合併的參考樹。據測試顯示，此策略在實際合併提交（取自 Linux 2.6 核心開發歷史）上，能減少合併衝突且不會造成錯誤合併。此外，此策略可偵測並處理涉及更名的合併。它不使用偵測到的複本。此演算法的名稱是縮寫（「Ostensibly Recursive's Twin」），源於它是作為先前預設演算法 `recursive` 的替代方案而撰寫。
++
+若路徑為子模組，且合併其中一側所使用的子模組提交是另一側所使用的子模組提交的後代，Git 會嘗試快進至該後代。否則，Git 會將此情況視為衝突，並建議一個同時為衝突雙方提交後代的子模組提交作為解決方案（若存在）。
++
+`ort` 策略可以採取以下選項：
+
+`ours`;;
+	發生衝突時，此選項會自動採用我方版本來解決有衝突的區塊。另一棵樹中與我方不衝突的變更仍會納入合併結果。二進位檔若有衝突，則整個檔案都採用我方版本。
++
+注意區分 `ours` 合併策略。該策略根本不檢視另一棵樹的內容，而是捨棄對方的全部改動，並宣告我方歷史已經包含對方的全部歷史。
+
+`theirs`;;
+	它與 `ours` 選項相反。與 `ours` 不同，Git 沒有名為 `theirs` 的合併策略，所以無需將此選項與同名策略相區分。
+
+`ignore-space-change`;;
+`ignore-all-space`;;
+`ignore-space-at-eol`;;
+`ignore-cr-at-eol`;;
+	為了進行三方合併，將具有指定型別的空白變化的行視為沒有變化。但混合了其他改動的行的空白改動不會被忽略。參見linkgit:git-diff[1] `-b`, `-w`, `--ignore-space-at-eol`, 和 `--ignore-cr-at-eol`。
++
+* 如果「their」版本僅對一行引入空白字元的變更，則使用「our」版本；
+* 如果「我們的」版本引入空白字元變更，但「他們的」版本包含重大變更，則採用「他們的」版本；
+* 否則，合併將以常規方式進行。
+
+`renormalize`;;
+	在解決三方合併時，這將對一個檔案的所有三個階段執行虛擬簽出和檢入。這個選項是為了在合併具有不同清潔篩選器或行末規範化規則的分支時使用。詳情見 linkgit:gitattributes[5] 中的 "合併具有不同檢入/簽出屬性的分支"。
+
+`no-renormalize`;;
+	停用 `renormalize` 選項。這覆蓋了 `merge.renormalize` 組態變數。
+
+`find-renames[=<數量>]`;;
+	開啟重名檢測，可選擇設定相似度閾值。這是預設的。這覆蓋了 `merge.renames` 組態變數。參見linkgit:git-diff[1] `--find-renames`。
+
+rename-threshold=<n>;;
+	已棄用的 `find-renames=<n>` 同義詞。
+
+`no-renames`;;
+	關閉重名檢測。這覆蓋了 `merge.renames` 的組態變數。參見linkgit:git-diff[1] `--no-renames`。
+
+`histogram`;;
+	廢棄的，`diff-algorithm=histogram` 的同義詞。
+
+`patience`;;
+	廢棄的，`diff-algorithm=patience` 的同義詞。
+
+diff-algorithm=[histogram|minimal|myers|patience];;
+	在合併時使用不同的差異演算法，這可以幫助避免因不重要的比對行（例如不同函數的大括號）而產生的錯誤合併。另請參見 linkgit:git-diff[1] `--diff-algorithm`。注意，`ort` 預設為 `diff-algorithm=histogram`，而一般差異目前則預設為 `diff.algorithm` 組態設定。
+
+subtree[=<路徑>];;
+	此選項是「子樹」策略的進階形式，該策略會猜測兩棵樹在合併時必須如何移動才能相互比對。相反，指定的路徑會加為前綴（或從開頭移除），以使兩棵樹的形狀相符。
+
+`recursive`::
+	這現在是 `ort` 的同義詞。它在 v2.49.0 之前是替代實作，但自 v2.50.0 起被重新導向以表示 `ort`。先前的遞迴策略曾在 Git v0.99.9k 至 v2.33.0 期間作為合併兩個參照的預設策略。
+
+`resolve`::
+	這僅能使用三方合併演算法解決兩個參照（即目前分支與另一個您拉取的參照）。它會嘗試仔細偵測縱橫交錯的合併歧義。它不處理更動。
+
+`octopus`::
+	這可解決涉及超過兩個 HEAD 的情況情況，但會拒絕執行需要手動解決的複雜合併。此策略主要用於將主題分支的 HEAD 整合在一起。當拉取或合併超過一個分支時，此即預設的合併策略。
+
+`ours`::
+	這可以解決任何數量的頭，但合併的結果總是目前分支頭的樹，有效地忽略了所有其他分支的變化。它是用來取代側邊分支的舊開發歷史的。注意，這與 `ort` 合併策略的 `-Xours` 選項不同。
+
+`subtree`::
+	這是一個修正的 `ort` 策略。當合並樹A和B時，如果B對應於A的子樹，B首先被調整為與A的樹結構相比對，而不是在同一級別讀取樹。這種調整也是針對共同祖先樹進行的。
+
+對於使用三方合併的策略（包括預設的 `ort` 策略），如果在兩個分支上都做了修改，但後來在其中一個分支上被復原，那麼這個修改就會出現在合併後的結果中；有些人覺得這種行為令人困惑。出現這種情況是因為在執行合併時只考慮頭部和合併基底，而不是單一提交。因此，合併演算法認為被恢復的修改根本就沒有變化，而是用被修改的版本來代替。
+[]
+
+[[DEFAULT-BEHAVIOUR]]
+預設行為
+----
+
+通常人們會使用 `git pull` 而不提供任何參數。傳統上，這等同於執行 `git pull origin`。然而，當在分支 `<branch>` 上存在設定 `branch.<branch>.remote` 時，會使用該值而非 `origin`。
+
+為了決定要從哪個 URL 抓取，系統會查詢設定 `remote.<遠端名稱>.url` 的值；若沒有此變數，則會使用 `$GIT_DIR/remotes/<遠端名稱>` 中 `URL:` 一行的值。
+
+為了決定在命令列上未提供任何參照規格引數時要抓取哪些遠端分支（並可選地儲存在遠端追蹤分支中），系統會查詢組態變數 `remote.<origin>.fetch` 的值；若無，則會查詢 `$GIT_DIR/remotes/<origin>` 並使用其 `Pull:` 行。除了「選項」章節中描述的參照規格格式之外，您還可以使用類似以下的萬用字元參照規格：
+
+------------
+refs/heads/*:refs/remotes/origin/*
+------------
+
+一個萬用字元參照規格必須具有非空的右側（RHS）（即必須儲存從遠端追蹤分支中抓取到的內容），且其左側（LHS）與右側（RHS）必須以 `/*` 結尾。上述內容指定所有遠端分支皆使用位於 `refs/remotes/origin/` 階層結構中、同名的遠端追蹤分支進行追蹤。
+
+為了不破壞後向相容性，確定在獲取後合併哪個遠端分支的規則有點複雜。
+
+如果在 `git pull` 的命令列中給出了明確的參照規格，它們都會被合併。
+
+當命令列沒有給出參照規格時，那麼 `git pull` 使用設定或 `$GIT_DIR/remotes/<遠端名稱>` 中的參照規格。此時，以下規則適用：
+
+. 如果目前分支 `<branch>` 的 `branch.<branch>.merge` 設定存在，即為遠端站點上被合併的分支名稱。
+
+. 如果參照規格為通配符模式，則不會合併任何參照。
+
+. 否則將合併第一個參照規格的遠端分支。
+
+
+範例
+--
+
+* 更新您拓製的儲存庫的遠端追蹤分支，然後將其中一個合併至目前分支：
++
+------------------------------------------------
+$ git pull
+$ git pull origin
+------------------------------------------------
++
+通常合併進來的分支是遠端儲存庫的 `HEAD`，但選擇由 `branch.<name>.remote` 和 `branch.<name>.merge` 選項決定；詳細資訊請參閱 linkgit:git-config[1]。
+
+* 將遠端分支 `next` 合併到目前分支：
++
+------------------------------------------------
+$ git pull origin next
+------------------------------------------------
++
+這將在 `FETCH_HEAD` 中暫時留下 `next` 的複本，並更新遠端追蹤分支 `origin/next`。同樣可以透過呼叫 fetch 和 merge 來完成：
++
+------------------------------------------------
+$ git fetch origin
+$ git merge origin/next
+------------------------------------------------
+
+
+如果您嘗試了一次拉取，導致了複雜的衝突，想重新開始，您可以用 `git reset` 來恢復。
+
+
+安全
+--
+「fetch 和 push 協定並非設計用來防止一方從另一個儲存庫竊取不打算共享的資料。如果您有需要保護的私人資料，以免遭惡意同僚竊取，最佳選擇是將其儲存在另一個儲存庫中。此原則同時適用於客戶端和伺服器。特別是，伺服器上的命名空間對於讀取存取控制無效；您應僅將命名空間的讀取存取權授予那些您信任可讀取整個儲存庫的客戶。」
+
+已知的攻擊媒介如下：
+
+. 受害者送出的「have」行會列出其擁有的物件 ID。這些物件原本沒有明確要共用，但如果對方也擁有它們，便可用來最佳化傳輸。攻擊者選定想竊取的物件 ID X，並送出指向 X 的參照。由於受害者已經擁有 X，攻擊者無須傳送 X 的內容。此時受害者誤以為攻擊者也擁有 X，之後便將 X 的內容傳回攻擊者。（用戶端對伺服器發動這種攻擊最為直接。用戶端只要在自己可存取的命名空間中建立指向 X 的參照，再抓取 X 即可。伺服器對用戶端發動攻擊時，最可能把 X「合併」進公開分支，期望使用者繼續在該分支上作業，並在未察覺合併的情況下將其推送回伺服器。）
+
+. 與第 1 種情況相同，攻擊者選擇要竊取的物件 ID X。受害者傳送攻擊者已經擁有的物件 Y。攻擊者卻謊稱自己擁有 X、沒有 Y，於是受害者以 X 為基底，將 Y 作為差異資料（delta）傳送。這份差異資料會讓攻擊者得知 X 中哪些區域與 Y 相似。
+[]
+
+已知錯誤
+----
+目前，`--recurse-submodules` 只能獲取已簽出子模組中的新提交。例如，如果上級項目剛抓取的提交新增了子模組，這次獲取無法取得該子模組本身。之後要簽出它，就必須再次獲取。預計未來的 Git 版本會解決此限制。
+
+另請參見
+----
+linkgit:git-fetch[1], linkgit:git-merge[1], linkgit:git-config[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

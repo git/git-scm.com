@@ -1,0 +1,414 @@
+git-interpret-trailers(1)
+=========================
+
+名称
+--
+git-interpret-trailers - 在提交说明中添加或解析元数据
+
+概述
+--
+[synopsis]
+git interpret-trailers [--in-place] [--trim-empty]
+			[(--trailer (<键>|<键别名>)[(=|:)<值>])...]
+			[--parse] [<文件>...]
+
+描述
+--
+在提交说明的自由格式正文末尾添加或解析尾注元数据。也可以用同样的方式处理其他文本。
+
+_尾注_ 最简单的形式是用冒号分隔的键值对。_键_ 由 ASCII 字母、数字和连字符（`-`）组成。一个 _尾注块_ 包含一条或多条尾注，前面必须有一行 _空白行_，即空行或只含空白字符的行。以下面的提交说明为例：
+
+------------------------------------------------
+主题
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. 乱序拉丁文，作为占位符使用，无任何意义
+
+Signed-off-by: Alice <alice@example.com>
+Signed-off-by: Bob <bob@example.com>
+------------------------------------------------
+
+最后两行以 `Signed-off-by` 开头，都是尾注。
+
+命令从 _<文件>_ 参数指定的文件读取提交说明。未指定 _<文件>_ 时，从标准输入读取。指定 `--parse` 时，只输出从输入中解析出的尾注，命令行选项和配置变量都不会改变这些尾注。
+
+其他情况下，命令会对每个输入文件应用 `trailer.<key-alias>` 配置变量，这些变量可以添加新尾注或调整尾注位置。命令行参数可以覆盖配置，例如 `--trailer=...` 也可以添加尾注。结果写入标准输出。
+
+此命令也能处理 linkgit:git-format-patch[1] 的输出。这种输入比单纯的提交说明多了几个部分：提交说明之后是 `---` 分隔行，随后是补丁。除非指定 `--no-divider`，命令会原样输出分隔行和补丁。
+
+一些配置变量可以控制 `--trailer` 参数应用于每条提交信息的方式，以及修改提交信息中任何现有尾注的方式。它们还可以自动添加一些尾注。
+
+用 `--trailer` 添加尾注时，默认将新尾注放在尾注块末尾。仅当最后一条尾注与新尾注不同时，才会添加。如果原先没有尾注块，就创建一个只含这条尾注的块，并在块前插入所需的空白行。
+
+通过 `--trailer` 传入的 `<键>=<值>` 或 `<键>:<值>` 会追加在已有尾注之后。Git 会去掉 _<键>_ 和 _<值>_ 两端的空白字符，处理后的 _<键>_ 和 _<值>_ 按下面的形式输出：
+
+------------------------------------------------
+键: 值
+------------------------------------------------
+
+也就是说，去除两端空白后的 _<键>_ 和 _<值>_ 之间以“`:`{nbsp}”分隔，即一个冒号后跟一个空格。
+
+命令通过查找尾注块，从输入中提取已有尾注。一组连续的一行或多行满足下列任一条件时，可构成尾注块：这些行全部都是尾注，或者至少有一条是 Git 生成或用户配置的尾注，且尾注行占比不低于 25%。尾注块必须位于提交说明的末尾。提交说明可以延伸到输入末尾，也可以结束于 `---` 分隔行之前最后一个非空白行。分隔行以这三个连字符开头，后跟空格或直接结束该行。
+
+可以配置 _<键别名>_，以便在命令行使用 `--trailer` 时少打几个字。使用配置变量 `trailer.<key-alias>.key` 来定义别名。_<键别名>_ 必须是完整 _<键>_ 的前缀，匹配时不区分大小写。例如，若有以下配置：
+
+------------------------------------------------
+trailer.sign.key "Signed-off-by: "
+------------------------------------------------
+
+时，只需在命令行中指定 `--trailer="sign: foo"`，而不是 `-trailer="Signed-off-by:foo"`。
+
+读取尾注时，_<键>_ 前面和内部都不能有空白，但 _<键>_ 与分隔符之间可以有任意多个普通空格或制表符。_<值>_ 的开头、中间和末尾均可包含空白。_<值>_ 也可以跨行书写，每个续行必须以至少一个空白字符开头，类似 RFC 822 中的“折行”。例如：
+
+------------------------------------------------
+键: 这是个非常长的值，有空格和
+  新行。
+------------------------------------------------
+
+其他规则
+----
+
+上一节介绍的是日常使用时需要了解的规则。以下列出其余细节。
+
+--
+* 此命令会忽略注释行（见 linkgit:git-config[1] 中的 `core.commentString`），以便与 `prepare-commit-msg` 和 `commit-msg` 钩子配合使用。
+
+* 如果键后紧接分隔符 `:`，而分隔符后又紧接以 `//` 开头的值，这一行不会被识别为尾注。这可以避免把以 `https://` 等开头的 URL 误认作尾注。
+--
+
+选项
+--
+`--in-place`::
+`--no-in-place`::
+	直接修改输入文件。默认选项为 `--no-in-place`。
+
+`--trim-empty`::
+`--no-trim-empty`::
+	如果某条尾注的 _<值>_ 只含空白字符，就从输出中移除整条尾注。这对已有尾注和新尾注都适用。
++
+默认选项为 `--no-trim-empty`。
+
+`--trailer=<键>[(=|:)<值>]`::
+`--no-trailer`::
+	指定要作为尾注添加到输入中的键值对（_<键>_、_<值>_）。参见本命令的描述。可以多次指定。
++
+使用 `--no-trailer` 可以清空此前指定的尾注列表。
+
+`--where=<位置>`::
+`--no-where`::
+	指定添加新尾注的位置。`--where` 会覆盖 `trailer.where` 以及适用的 `trailer.<key-alias>.where` 配置变量。此设置影响随后所有的 `--trailer` 选项，直到再次遇到 `--where` 或 `--no-where`。可用位置为 `after`、`before`、`end` 或 `start`。
++
+使用 `--no-where` 可清除先前 `--where` 的效果，使相关配置变量重新生效。
+
+`--if-exists=<操作>`::
+`--no-if-exists`::
+	指定输入中已存在至少一条具有相同 _<键>_ 的尾注时要执行的操作。`--if-exists` 会覆盖 `trailer.ifExists` 以及适用的 `trailer.<key-alias>.ifExists` 配置变量。此设置影响随后所有的 `--trailer` 选项，直到再次遇到 `--if-exists` 或 `--no-if-exists`。可用操作为 `addIfDifferent`、`addIfDifferentNeighbor`、`add`、`replace` 和 `doNothing`。
++
+使用 `--no-if-exists` 可清除先前 `--if-exists` 的效果，使相关配置变量重新生效。
+
+`--if-missing=<操作>`::
+`--no-if-missing`::
+	指定输入中没有其他尾注具有相同 _<键>_ 时要执行的操作。`--if-missing` 会覆盖 `trailer.ifMissing` 以及适用的 `trailer.<key-alias>.ifMissing` 配置变量。此设置影响随后所有的 `--trailer` 选项，直到再次遇到 `--if-missing` 或 `--no-if-missing`。可用操作为 `doNothing` 和 `add`。
++
+使用 `--no-if-missing` 可清除先前 `--if-missing` 的效果，使相关配置变量重新生效。
+
+`--only-trailers`::
+`--no-only-trailers`::
+	只输出尾注，省略输入的其他部分。默认选项为 `--no-only-trailers`。
+
+`--only-input`::
+`--no-only-input`::
+	只输出输入中已有的尾注，忽略通过命令行或 `trailer.<key-alias>` 配置变量添加的新尾注。默认选项为 `--no-only-input`。
+
+`--unfold`::
+`--no-unfold`::
+	如果一条尾注的值跨越多行（即使用了“折行”），将该值重新排成一行。默认选项为 `--no-unfold`。
+
+`--parse`::
+	这是 `--only-trailers --only-input --unfold` 的简写，方便只查看输入中已有的尾注，避免命令行选项或配置变量对结果产生影响。`--unfold` 使输出也便于程序处理。
++
+没有与此简写相对应的反向选项。
+
+`--divider`::
+`--no-divider`::
+	将 `---` 视为提交说明的结束标记。这是默认行为。如果确定输入只有提交说明，并非邮件或 linkgit:git-format-patch[1] 的输出，可以使用 `--no-divider`。
+
+配置变量
+----
+
+本节中这一行以下的内容都是从 linkgit:git-config[1] 文档中摘录的。其内容与那里的内容相同：
+[]
+
+`trailer.separators`::
+	指定哪些字符可作为尾注分隔符。默认只识别 `:`。为兼容其他 Git 命令，命令行上始终可以使用 `=`。
++
+当这个尾注的配置中没有指定其他分隔符时，这个选项给出的第一个字符将是默认使用的字符。
++
+例如，将此选项设为 `%=$` 时，只有符合 _<键><分隔符><值>_ 格式的行才会被视为尾注，其中 _<分隔符>_ 由 `%`、`=` 或 `$` 后跟空格组成。默认使用 `%` 作为分隔符，因此尾注通常写作 `<键>% <值>`，键和值之间是一个百分号和一个空格。
+
+`trailer.where`::
+	这个选项告诉人们新的尾注将被添加到哪里。
++
+默认是 `end`，也可以是 `start`，`after` 或 `before`。
++
+如果它是 `end`，那么每个新的拖车将出现在现有拖车的末尾。
++
+如果是 `start`，那么每个新尾注将出现在现有尾注的开端，而不是结尾。
++
+设为 `after` 时，每条新尾注都放在最后一条具有相同 _<键>_ 的尾注之后，紧邻该尾注。
++
+设为 `before` 时，每条新尾注都放在第一条具有相同 _<键>_ 的尾注之前，紧邻该尾注。
+
+`trailer.ifexists`::
+	指定输入中已经有至少一条具有相同 _<键>_ 的尾注时要执行的操作。
++
+这个选项的有效值是： `addIfDifferentNeighbor`（这是默认值），`addIfDifferent`，`add`，`replace` 或 `doNothing`。
++
+设为 `addIfDifferentNeighbor` 时，只有待插入位置的上一行和下一行都没有同一对 _<键>_ 和 _<值>_ 时，才会添加新尾注。
++
+设为 `addIfDifferent` 时，只有输入中没有使用同一对 _<键>_ 和 _<值>_ 的尾注时，才会添加新尾注。
++
+设为 `add` 时，即使输入中已有使用同一对 _<键>_ 和 _<值>_ 的尾注，仍会添加新尾注。
++
+设为 `replace` 时，删除一条具有相同 _<键>_ 的已有尾注，再添加新尾注。被删除的是所有具有相同 _<键>_ 的尾注中离新尾注插入位置最近的一条。
++
+设为 `doNothing` 时，如果输入中已有一条具有相同 _<键>_ 的尾注，就不作任何更改。
+
+`trailer.ifmissing`::
+	指定输入中还没有任何尾注具有相同 _<键>_ 时要执行的操作。
++
+这个选项的有效值是： `add`（这是默认值）和 `doNothing`。
++
+使用 `add`，一个新的尾注将被添加。
++
+有了 `doNothing`，就不会有任何事情发生。
+
+`trailer.<key-alias>.key`::
+	为 _<键>_ 定义 _<键别名>_。_<键>_ 必须以 _<键别名>_ 开头，匹配时不区分大小写。例如，在 `git config trailer.ack.key "Acked-by"` 中，`Acked-by` 是 _<键>_，`ack` 是 _<键别名>_。有了这项配置，命令行可以写成 `--trailer "ack:..."`，用“ack”作为 `<键别名>`，省去较长的 `--trailer "Acked-by:..."` 写法。
++
+_<键>_ 末尾可以加一个分隔符，后面可以跟空格。默认只有 `:` 是有效的分隔符，可以通过配置变量 `trailer.separators` 更改。
++
+如果密钥中有分隔符，则在添加尾注时会覆盖默认分隔符。
+
+`trailer.<key-alias>.where`::
+	此选项与配置变量 `trailer.where` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.ifexists`::
+	此选项与配置变量 `trailer.ifexists` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.ifmissing`::
+	此选项与配置变量 `trailer.ifmissing` 的取值相同。对于具有指定 _<键别名>_ 的尾注，以本选项的设置为准。
+
+`trailer.<key-alias>.command`::
+	此选项已弃用，请改用 `trailer.<key-alias>.cmd`。其行为与 `trailer.<key-alias>.cmd` 相同，但不会向指定的命令传入参数，而是将命令中第一次出现的 `$ARG` 替换为本应作为参数传入的 _<值>_。
++
+注意，用户命令中的 `$ARG` 只会被替换一次，原来替换 `$ARG` 的方式并不安全。
++
+如果对同一 _<键别名>_ 同时设置了 `trailer.<key-alias>.cmd` 和 `trailer.<key-alias>.command`，则使用 `trailer.<key-alias>.cmd` 并忽略 `trailer.<key-alias>.command`。
+
+`trailer.<key-alias>.cmd`::
+	此选项可指定一个 shell 命令。先调用一次该命令，自动添加一条具有指定 _<键别名>_ 的尾注。此后每指定一次 `--trailer <键别名>=<值>` 参数，就再调用一次，以修改本选项所生成尾注的 _<值>_。
++
+首次调用该命令来添加具有指定 _<键别名>_ 的尾注时，其效果相当于在 linkgit:git-interpret-trailers[1] 的参数列表开头加上一个特殊的 `--trailer <键别名>=<值>` 参数。此处的 _<值>_ 取自该命令的标准输出，并去掉两端的空白字符。
++
+如果命令行还指定了 `--trailer <键别名>=<值>` 参数，每遇到一个具有相同 _<键别名>_ 的参数，就再次调用该命令。如果该参数含有 _<值>_ 部分，就将这一部分作为第一个参数传给命令。这样，命令就可以生成一个 _<值>_，其值根据通过 `--trailer <键别名>=<值>` 参数传入的 _<值>_ 计算得出。
+[]
+
+实例
+--
+
+* 配置一个键为 `Signed-off-by` 的 `sign` 尾注，再将两条这样的尾注添加到提交说明文件中：
++
+------------
+$ git config trailer.sign.key "Signed-off-by"
+$ cat msg.txt
+subject
+
+body text
+$ git interpret-trailers --trailer 'sign: Alice <alice@example.com>' --trailer 'sign: Bob <bob@example.com>' <msg.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+Signed-off-by: Bob <bob@example.com>
+------------
+
+* 使用 `--in-place` 选项就地编辑提交信息文件：
++
+------------
+$ cat msg.txt
+subject
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+$ git interpret-trailers --trailer 'Acked-by: Alice <alice@example.com>' --in-place msg.txt
+$ cat msg.txt
+subject
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+Acked-by: Alice <alice@example.com>
+------------
+
+* 将最后一次提交导出为补丁，并为其添加一条 `Cc` 尾注和一条 `Reviewed-by` 尾注：
++
+------------
+$ git format-patch -1
+0001-foo.patch
+$ git interpret-trailers --trailer 'Cc: Alice <alice@example.com>' --trailer 'Reviewed-by: Bob <bob@example.com>' 0001-foo.patch >0001-bar.patch
+------------
+
+* 为 `sign` 尾注配置一个命令，仅在还没有“`Signed-off-by:`{nbsp}”时才自动添加带有作者信息的“`Signed-off-by:`{nbsp}”。下面演示其用法：
++
+------------
+$ cat msg1.txt
+subject
+
+body text
+$ git config trailer.sign.key "Signed-off-by: "
+$ git config trailer.sign.ifmissing add
+$ git config trailer.sign.ifexists doNothing
+$ git config trailer.sign.cmd 'echo "$(git config user.name) <$(git config user.email)>"'
+$ git interpret-trailers --trailer sign <msg1.txt
+主题
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+$ cat msg2.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+$ git interpret-trailers --trailer sign <msg2.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+------------
+
+* 配置一条 `fix` 尾注，让键包含 `#` 且该字符后面没有空格。下面演示其用法：
++
+------------
+$ git config trailer.separators ":#"
+$ git config trailer.fix.key "Fix #"
+$ echo "subject" | git interpret-trailers --trailer fix=42
+subject
+
+Fix #42
+------------
+
+* 为 `help` 尾注配置一个查找作者身份信息的命令。下面演示其用法：
++
+------------
+$ cat ~/bin/glog-find-author
+#!/bin/sh
+test -n "$1" && git log --author="$1" --pretty="%an <%ae>" -1 || true
+$ cat msg.txt
+subject
+
+body text
+$ git config trailer.help.key "Helped-by: "
+$ git config trailer.help.ifExists "addIfDifferentNeighbor"
+$ git config trailer.help.cmd "~/bin/glog-find-author"
+$ git interpret-trailers --trailer="help:Junio" --trailer="help:Couder" <msg.txt
+subject
+
+正文
+
+Helped-by: Junio C Hamano <gitster@pobox.com>
+Helped-by: Christian Couder <christian.couder@gmail.com>
+------------
+
+* 为 `ref` 尾注配置一个查找最近一次相关提交的命令。下面演示其用法：
++
+------------
+$ cat ~/bin/glog-grep
+#!/bin/sh
+test -n "$1" && git log --grep "$1" --pretty=reference -1 || true
+$ cat msg.txt
+subject
+
+body text
+$ git config trailer.ref.key "Reference-to: "
+$ git config trailer.ref.ifExists "replace"
+$ git config trailer.ref.cmd "~/bin/glog-grep"
+$ git interpret-trailers --trailer="ref:Add copyright notices." <msg.txt
+subject
+
+正文
+
+Reference-to: 8bc9a0c769 (Add copyright notices., 2005-04-07)
+------------
+
+* 为 `see` 尾注配置一个显示相关提交主题的命令。下面演示其用法：
++
+------------
+$ cat msg.txt
+subject
+
+正文
+
+see: HEAD~2
+$ cat ~/bin/glog-ref
+#!/bin/sh
+git log -1 --oneline --format="%h (%s)" --abbrev-commit --abbrev=14
+$ git config trailer.see.key "See-also: "
+$ git config trailer.see.ifExists "replace"
+$ git config trailer.see.ifMissing "doNothing"
+$ git config trailer.see.cmd "glog-ref"
+$ git interpret-trailers --trailer=see <msg.txt
+subject
+
+正文
+
+See-also: fe3187489d69c4 (subject of related commit)
+------------
+
+* 在提交模板中配置几条空值尾注（用 sed 显示并保留每条尾注末尾的空格）。然后配置一个 commit-msg 钩子，让它通过 git-interpret-trailers(1) 删除空值尾注，再添加一条 `git-version` 尾注：
++
+------------
+$ cat temp.txt
+***subject***
+
+***消息***
+
+Fixes: Z
+Cc: Z
+Reviewed-by: Z
+Signed-off-by: Z
+$ sed -e 's/ Z$/ /' temp.txt > commit_template.txt
+$ git config commit.template commit_template.txt
+$ cat .git/hooks/commit-msg
+#!/bin/sh
+git interpret-trailers --trim-empty --trailer "git-version: \$(git describe)" "\$1" > "\$1.new"
+mv "\$1.new" "\$1"
+$ chmod +x .git/hooks/commit-msg
+------------
+
+* 这里尝试使用三种不同的尾注键。由于其中两个不能识别为尾注键，尝试失败了。
++
+----
+$ cat msg.txt
+subject
+
+Skapad-på: some-branch
+Hash-in-v6.11: 45c12d3269fe48f22834320c782ffe86c3560f2c
+Reviewed-by: Alice <alice@example.com>
+$ git interpret-trailers --only-trailers <msg.txt
+$
+----
++
+尾注键只能由 ASCII 字母、数字和连字符组成，示例中的前两个键都不符合这一要求。虽然 `Reviewed-by` 是有效的尾注键，但候选尾注块中含有非尾注行，最终没有识别出任何尾注。这是因为尾注块要么全部由尾注构成，要么至少含有一条由 Git 生成或由用户配置的尾注，并满足其他条件。本例没有配置任何尾注键，因此也不符合后一种情况。
+
+参见
+--
+linkgit:git-commit[1], linkgit:git-format-patch[1], linkgit:git-config[1]
+
+GIT
+---
+属于 linkgit:git[1] 文档

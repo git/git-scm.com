@@ -1,0 +1,141 @@
+git-update-ref(1)
+=================
+
+名稱
+--
+git-update-ref - 安全地更新儲存在參照中的物件名稱
+
+概要
+--
+[synopsis]
+git update-ref [-m <原因>] [--no-deref] -d <參照> [<舊物件 ID>]
+git update-ref [-m <原因>] [--no-deref] [--create-reflog] <參照> <新物件 ID> [<舊物件 ID>]
+git update-ref [-m <原因>] [--no-deref] --stdin [-z] [--batch-updates]
+
+描述
+--
+給定兩個引數，將 <new-oid> 儲存到 <ref> 中，並可能解除參照符號參照。例如，`git update-ref HEAD <new-oid>` 會將目前分支的頭更新為新物件。
+
+給定三個引數，在驗證 <參照> 的目前值與 <舊值> 相符後，將 <新值> 儲存到 <參照> 中，並可能解除參照符號參照。例如，`git update-ref refs/heads/master <新值> <舊值>` 僅在 master 分支頭的目前值為 <舊值> 時，才會將其更新為 <新值>。您可以指定 40 個「0」或空字串作為 <舊值>，以確保您要建立的參照不存在。
+
+最後的引數是物件名稱；此命令在不帶任何選項時不支援將一個符號參照更新為指向另一個參照（參見 linkgit:git-symbolic-ref[1]）。但 `git update-ref --stdin` 提供了 `symref-*` 命令，因此可以在同一事務中提交普通參照與符號參照。
+
+如果指定 --no-deref，<參照> 本身將被覆蓋，而非跟隨符號參照的結果。
+
+使用 `-d` 會先確認指定的 <參照> 仍包含 <舊值>，然後將其刪除。
+
+使用 `--stdin` 時，update-ref 會從標準輸入讀取指令，並一併執行所有修改。指定命令格式如下：
+
+	update SP <參照> SP <新物件 ID> [SP <舊物件 ID>] LF
+	create SP <參照> SP <新物件 ID> LF
+	delete SP <參照> [SP <舊物件 ID>] LF
+	verify SP <參照> [SP <舊物件 ID>] LF
+	symref-update SP <參照> SP <新目標> [SP (ref SP <舊目標> | oid SP <舊物件 ID>)] LF
+	symref-create SP <參照> SP <新目標> LF
+	symref-delete SP <參照> [SP <舊目標>] LF
+	symref-verify SP <參照> [SP <舊目標>] LF
+	option SP <選項> LF
+	start LF
+	prepare LF
+	commit LF
+	abort LF
+
+如果使用 `--create-reflog`，update-ref 將為每個參照建立一個參照日誌，即使通常不會建立參照日誌。
+
+使用 `--batch-updates` 時，update-ref 會以批處理方式執行更新，但允許由於使用者輸入無效或不正確導致的單條更新失敗，並僅應用成功的更新。不過，系統相關錯誤（例如 I/O 失敗或記憶體問題）會導致整批更新全部失敗。任何失敗的更新都會按以下格式報告：
+
+	rejected SP (<old-oid> | <old-target>) SP (<new-oid> | <new-target>) SP <rejection-reason> LF
+
+將包含空白字元的欄位視為 C 原始碼中的字串來引用；也就是以雙引號包圍，並使用反斜槓轉義。使用 40 個「0」字元或空字串來指定零值。若要指定缺失值，請完全省略該值及其前面的空白。
+
+或者，使用 `-z` 以 NULL 結尾格式指定，不加引號：
+
+	update SP <參照> /dev/null <新物件 ID> /dev/null [<舊物件 ID>] NUL
+	create SP <參照> /dev/null <新物件 ID> NUL
+	delete SP <參照> /dev/null [<舊物件 ID>] NUL
+	verify SP <參照> /dev/null [<舊物件 ID>] NUL
+	symref-update SP <參照> /dev/null <新目標> [NUL (ref NUL <舊目標> | oid NUL <舊物件 ID>)] NUL
+	symref-create SP <參照> /dev/null <新目標> NUL
+	symref-delete SP <參照> [NUL <舊目標>] NUL
+	symref-verify SP <參照> [NUL <舊目標>] NUL
+	option SP <選項> NUL
+	start NUL
+	prepare NUL
+	commit NUL
+	abort NUL
+
+在此格式中，使用 40 個 "0 " 指定零值，使用空字串指定缺失值。
+
+在這兩種格式中，值可以以任何 Git 能辨識的物件名稱形式指定。任何其他格式的命令或重複的 <參照> 都會產生錯誤。命令含義如下：
+
+update::
+	若給出了 <舊物件 ID>，先驗證其值，再將 <參照> 設為 <新物件 ID>。將 <新物件 ID> 設為全零可確保更新後參照不存在；將 <舊物件 ID> 設為全零可要求更新前參照不存在。兩者也可同時指定。
+
+create::
+	在確認 <ref> 不存在後，使用 <new-oid> 建立 <ref>。指定的 <new-oid> 不得為零。
+
+delete::
+	若給定 <舊值>，請先驗證 <參照> 是否存在，然後刪除 <參照>。若給定，<舊值> 不得為零。
+
+symref-update::
+	如給出了 <舊目標> 或 <舊物件 ID>，先驗證其值，再將 <參照> 指向 <新目標>。指定全零的 <舊物件 ID> 可確保該參照在更新前不存在。
+
+verify::
+	驗證 <ref> 是否與 <old-oid> 相符，但不得更改 <ref>。若 <old-oid> 為零或缺失，則該參照必須不存在。
+
+symref-create::
+	在確認符號參照 <ref> 尚不存在後，建立指向 <new-target> 的符號參照。
+
+symref-delete::
+	如果給出 <參照>，請先使用 <舊目標> 驗證其存在，然後刪除該參照。
+
+symref-verify::
+	驗證符號參照 <ref> 的 <舊目標>，但不更改它。如果 <舊目標> 遺失，則該參照必須不存在。只能在 `no-deref` 模式下使用。
+
+option::
+	修改下一個命名 <參照> 的指令行為。唯一有效的選項是 `no-deref`，以避免解除參照符號參照。
+
+起點::
+	啟動事務。與非事務工作階段不同，如果工作階段在沒有明確提交的情況下結束，事務會自動終止。當目前事務已提交或中止時，該命令可能會建立一個新的空事務。
+
+準備::
+	準備提交事務。這將為所有排隊的參照更新建立鎖定檔案。如果一個參照無法鎖定，事務將被中止。
+
+提交::
+	提交為該事務排隊的所有參照更新，結束該事務。
+
+中止::
+	中止事務，如果事務處於準備狀態，則釋放所有鎖。
+
+如果所有 <參照> 都能同時鎖定相符的 <舊值>，則會執行所有修改。否則，不會執行任何修改。請注意，雖然每個 <參照> 都是以原子方式更新或刪除的，但併發讀者仍可能看到修改的子集。
+
+記錄更新
+----
+在符合下列任一條件時，`git update-ref` 會在「$GIT_DIR/logs/<ref>」日誌檔加上一行，記錄參照值如何變動：一是「core.logAllRefUpdates」為 true，且參照為 HEAD 或位於「refs/heads/」、「refs/remotes/」、「refs/notes/」之下；二是「$GIT_DIR/logs/<ref>」已經存在。產生日誌檔名之前，會先解析所有符號參照。日誌行的格式如下：
+
+    舊雜湊值 SP 新雜湊值 SP 提交者 LF
+
+其中，"oldsha1" 是之前儲存在 <參照> 中的 40 個字元的十六進位值，"newsha1" 是 <新值> 的 40 個字元的十六進位值，"committer" 是標準 Git committer 識別格式中的 committer 姓名、電子郵件地址和日期。
+
+可選擇使用 -m：
+
+    舊SHA1 SP 新SHA1 SP 提交者 TAB 訊息 LF
+
+其中，所有欄位如上所述，「資訊」 為 -m 選項提供的值。
+
+如果目前使用者無法建立新日誌檔案、追加現有日誌檔案或沒有可用的提交者資訊，更新將失敗（不會更改 <參照>）。
+
+註解
+--
+
+符號參照最初是用符號連結實作的。由於並非所有檔案系統都支援符號連結，這種方式現在已被棄用。
+
+更重要的是，它允許更新參照檔案時追蹤這些符號指標，無論它們是符號連結還是這些 「普通檔案符號參照」。只有當符號連結以 "refs/" 開頭時，它才會追蹤 *真正* 的符號連結：否則，它只會嘗試讀取這些符號連結，並將其作為普通檔案進行更新（也就是說，它允許檔案系統追蹤這些符號連結，但會將這些符號連結覆蓋到其他具有普通檔名的地方）。
+
+另請參見
+----
+linkgit:git-symbolic-ref[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

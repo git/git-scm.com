@@ -1,0 +1,105 @@
+git-reflog(1)
+=============
+
+名稱
+--
+git-reflog - 管理參照日誌資訊
+
+
+概要
+--
+[synopsis]
+git reflog [show] [<日誌選項>] [<參照>]
+git reflog list
+git reflog exists <參照>
+git reflog write <參照> <舊物件 ID> <新物件 ID> <訊息>
+git reflog delete [--rewrite] [--updateref]
+[--dry-run | -n] [--verbose] <參照>@{<指定符號>}...
+git reflog drop [--all [--single-worktree] | <參照>...]
+git reflog expire [--expire=<時間>] [--expire-unreachable=<時間>]
+[--rewrite] [--updateref] [--stale-fix]
+[--dry-run | -n] [--verbose] [--all [--single-worktree] | <參照>...]
+
+描述
+--
+該命令管理記錄在參照日誌中的資訊。
+
+參照日誌（或稱 "reflogs"）記錄了本機儲存庫中分支和其他引用的頂端何時更新。參照日誌在各種 Git 命令中都很有用，可以用來指定引用的舊值。例如，`HEAD@{2}` 表示 「兩步前 HEAD 所在的位置」，`master@{one.week.ago}` 表示 「一週前本儲存庫中 master 所在的位置」，等等。詳見 linkgit:gitrevisions[7]。
+
+該命令會接受不同的子命令，且視子命令而異的選項：
+
+"show" 子命令（也是預設命令，在沒有任何子命令的情況下）顯示命令列中提供的參照日誌（或預設的 `HEAD`）。參照日誌包括所有最近的操作，此外，`HEAD` 參照日誌還記錄分支切換。`git reflog show` 是 `git log -g --abbrev-commit --pretty=oneline` 的別名；詳見 linkgit:git-log[1]。
+
+"list" 子命令列出了所有具有相應參照日誌的參照。
+
+"exists" 子命令檢查參照是否有參照日誌。如果參照日誌存在，則以零狀態退出；如果不存在，則以非零狀態退出。
+
+"write" 子命令會向指定引用的參照日誌寫入一條記錄。該新記錄會追加到參照日誌末尾，因此會成為最新的一條。參照名稱必須是完全限定名。舊物件 ID 與新物件 ID 都不得使用縮寫，且必須指向已存在的物件。參照日誌訊息會被規範化。
+
+"delete" 子命令會刪除參照日誌中的單一項目，但不會刪除參照日誌本身。其引數必須是 _exact_ 項目（例如"``git reflog delete master@{2}``")。此子命令通常也不會由最終使用者直接使用。
+
+"drop" 子命令會徹底移除指定引用的參照日誌。這與 "expire" 和 "delete" 不同：後兩者可以刪除參照日誌項目，但不會刪除參照日誌本身。
+
+"expire" 子命令會剪除較舊的參照日誌項目。超過 `expire` 時間的項目，或超過 `expire-unreachable` 時間且無法從目前 tip 存取的項目，都會從參照日誌中刪除。這通常不會由終端使用者直接使用，請參見 linkgit:git-gc[1]。
+
+選項
+--
+
+`show`（顯示）的選項
+~~~~~~~~~~~~~
+
+`git reflog show` 接受 `git log` 接受的任何選項。
+
+
+`delete`（刪除）的選項
+~~~~~~~~~~~~~~~
+
+`git reflog delete` 接受選項 `--updateref`、`--rewrite`、`-n`、`--dry-run` 和 `--verbose`，其含義與與 `expire` 一起使用時相同。
+
+`drop` 的選項
+~~~~~~~~~~
+
+`--all`::
+	刪除所有工作樹中所有引用的參照日誌。
+
+`--single-worktree`::
+	預設情況下，指定 `--all` 時會刪除所有工作樹的參照日誌。此選項將處理範圍限制在目前工作樹的參照日誌。
+
+
+`expire` 的選項
+~~~~~~~~~~~~
+
+`--all`::
+	處理所有引用的參照日誌。
+
+`--single-worktree`::
+	預設情況下，若指定了 `--all` 選項，所有工作樹的參照日誌都會被處理。此選項限制只處理目前工作樹的參照日誌。
+
+`--expire=<時間>`::
+	剪除超過指定時間的項目。如果未指定此選項，則過期時間取自設定 `gc.reflogExpire`，預設為 90 天。`--expire=all` 會剪除任何年齡的項目；`--expire=never` 會關閉可到達項目的剪除（但請參閱 `--expire-unreachable`）。
+
+`--expire-unreachable=<時間>`::
+	剪除從目前分支頂端無法到達且超過 `<time>` 的項目。如果未指定此選項，則過期時間取自設定 `gc.reflogExpireUnreachable`，預設為 30 天。`--expire-unreachable=all` 會修剪所有無法到達的項目，無論其年齡大小；`--expire-unreachable=never` 則關閉對無法到達項目的早期修剪（但請參見 `--expire`）。
+
+`--updateref`::
+	如果前一個頂層項目已被剪枝，則將參照更新為頂層參照日誌項目的值（即 <參照>@\{0\}）。（此選項對符號參照將被忽略。）
+
+`--rewrite`::
+	如果參照日誌項目的前一個項目被剪除，則調整其「舊」SHA-1，使其等於現在排在其前面的項目的「新」SHA-1 欄位。
+
+`--stale-fix`::
+	剪除指向「損壞提交」的參照日誌項目。「損壞提交」是指從任何參照頂端都無法到達，而且直接或間接指向遺失的提交、樹狀物件或資料物件的提交。
++
+此計算涉及走訪所有可到達的物件，也就是說，其成本與 `git prune` 相同。它主要用於修復由使用舊版 Git 的垃圾回收所導致的損壞，因為舊版 Git 無法保護參照日誌所引用的物件。
+
+`-n`::
+`--dry-run`::
+	不要實際修剪任何項目，只需顯示本應修剪的內容。
+
+`--verbose`::
+	在螢幕上印出額外資訊。
+
+
+GIT
+---
+linkgit:git[1] 套件的一部分

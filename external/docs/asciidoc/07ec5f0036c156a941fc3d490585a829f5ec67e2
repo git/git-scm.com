@@ -1,0 +1,209 @@
+git-switch(1)
+=============
+
+NOMBRE
+------
+git-switch - Switch branches
+
+SINOPSIS
+--------
+[synopsis]
+git switch [<options>] [--no-guess] <branch>
+git switch [<options>] --detach [<start-point>]
+git switch [<options>] (-c|-C) <new-branch> [<start-point>]
+git switch [<options>] --orphan <new-branch>
+
+DESCRIPCIÓN
+-----------
+Cambia a una rama especificada. El árbol de trabajo y el índice son actualizados para coincidir con la rama. Todas las nuevas confirmaciones serán agregadas en la punta de esta rama.
+
+Opcionalmente, se puede crear una rama nueva ya sea con `-c`, `-C`, automáticamente desde la rama remota con el mismo nombre (ver `--guess`) o separando el árbol de trabajo de cualquier rama con `--detach`, junto con el cambio de rama.
+
+El cambio de rama no requiere que están limpios el índice y el árbol de trabajo (es decir, sin diferencias con `HEAD`). Sin embargo, la operación es abortada si conduce a la pérdida de cambios locales, a menos que se indique lo contrario con `--discard-changes` o `--merge`.
+
+OPCIONES
+--------
+_<rama>_::
+	Rama a donde cambiar.
+
+_<rama-nueva>_::
+	Nombre de la rama nueva.
+
+_<punto-inicial>_::
+	El punto inicial para la nueva rama. Especificar un _<punto-inicial>_ te permite crear una rama basada en algún otro punto del historial al que apunta actualmente `HEAD`. (o en caso de `--detach`, te permite inspeccionar y desprender desde otro punto.)
++
+You can use the `@{-<N>}` syntax to refer to the _<N>_-th last branch/commit switched to using `git switch` or `git checkout` operation. You may also specify `-` which is synonymous to `@{-1}`. This is often used to switch quickly between two branches, or to undo a branch switch by mistake.
++
+Como un caso especial, puedes usar `<revisión-a>...<revisión-b>` como un atajo para la base de fusión de _<revisión-a>_ y <revisión-b>_ si hay exactamente una base de fusión. Puedes dejar fuera a lo mucho una de _<revisión-a> y _<revisión-b>_, en cuyo caso se predetermina a `HEAD`.
+
+`-c <nueva-rama>`::
+`--create <nueva-rama>`::
+	Crea una rama nueva llamada _<rama-nueva>_ iniciando en _<punto-inicial>_ antes de cambiar a la rama. Este es el equivalente transaccional de
++
+------------
+$ git branch <rama-nueva>
+$ git switch <rama-nueva>
+------------
++
+that is to say, the branch is not reset/created unless `git switch` is successful (e.g., when the branch is in use in another worktree, not just the current branch stays the same, but the branch is not reset to the start-point, either).
+
+`-C <nueva-rama>`::
+`--force-create <nueva-rama>`::
+	Similar a `--create`, excepto que si _<rama-nueva>_ ya exite, se restablecerá al _<punto-inicial>_. Este es un atajo práctico para:
++
+------------
+$ git branch -f _<rama-nueva>_
+$ git switch _<rama-nueva>_
+------------
+
+`-d`::
+`--detach`::
+	Cambia a una confirmación para inspección y experimentos desechables. Ver la sección "CABEZA DESPRENDIDA" en linkgit:git-checkout[1] para detalles.
+
+`--guess`::
+`--no-guess`::
+	Si _<rama>_ no es encontrada pero existe una rama de seguimiento en exactamente un remoto (llámese _<remoto>_) con un nombre coincidente, se trata como equivalente a
++
+------------
+$ git switch -c <rama> --track <remoto>/<rama>
+------------
++
+Si la rama existe en varios remotos y uno de ellos se llama como en la variable de configuración `checkout.defaultRemote`, usaremos esa para desambiguar, incluso si la _<rama>_ no es única en todos los remotos. Configurarla a, por ejemplo, `checkout.defaultRemote=origin` para siempre hacer checkout a ramas remotas desde ahí si _<rama_> es ambigua pero existe en el remoto 'origin'. Ver también `checkout.defaultRemote` en linkgit:git-config[1].
++
+`--guess` es el comportamiento predeterminado. Usa `--no-guess` para desactivarlo.
++
+El comportamiento predeterminado puede configurarse con la variable `checkout.guess`.
+
+`-f`::
+`--force`::
+	Un alias de `--discard-changes`.
+
+`--discard-changes`::
+	Procede incluso si el índice o el árbol de trabajo difiere de `HEAD`. Ambos, el índice y el árbol de trabajo son restablecidos para coincidir con la rama destino. Si se especifica `--recurse-submodules`, el contenido de submódulo también es restablecido para coincidir con la rama destino. Esto se usa para desechar cambios locales.
+
+`-m`::
+`--merge`::
+	Si tienes modificaciones locales en uno o más ficheros que sean diferentes entre la rama actual y la rama a la que quieres conmutar, el comando niega normalmente el cambio de rama con el fin de preservar tus modificaciones en contexto. Sin embargo, con esta opción, a las modificaciones locales en conflicto se les hace guardado rápido automáticamente antes de cambiar, y se re-aplican después. Si las modificaciones locales no traslapan con diferencias entre ramas, el cambio de rama procede sin guardado rápido. Si el re-aplicar el guardado rápido resulta en conflictos, la entrada es guardada en la lista de stash. Resuelve los conflictos y haz `git stash drop` al terminar, o limpia el árbol de trabajo (p. ej. con `git reset --hard`) antes de ejecutar `git stash pop` después para re-aplicar tus modificaciones.
+
+`--conflict=<estilo>`::
+	Igual que la opción `--merge` arriba, pero cambia la forma en que se presentan los pedazos en conflicto, anulando la variable de configuración `merge.conflictStyle`. Los valores posibles son `merge` (predeterminado), `diff3`, y `zdiff3`.
+
+`-q`::
+`--quiet`::
+	Silencioso. Suprime los mensajes de respuesta.
+
+`--progress`::
+`--no-progress`::
+	El estado de progreso es reportado al flujo de error estándar predeterminadamente cuando esta vinculado a una terminal, a menos que se especifique `--quiet`. Esta bandera habilita el reporte de progreso incluso si no esta vinculado a una terminal, independientemente de `--quiet`.
+
+`-t`::
+`--track[ (direct|inherit)]`::
+	When creating a new branch, set up "upstream" configuration. `-c` is implied. See `--track` in linkgit:git-branch[1] for details.
++
+Si no se da la opción `-c`, el nombre de la rama nueva será derivado de la rama de seguimiento remoto, observando la parte local de la especificación de referencia configurada para el remoto correspondiente, y quitando el principio hasta el "*". Esto nos indicaría usar `hack` como la rama local al ramificar de `origin/hack` (o `remotes/origin/hack`, o incluso `refs/remotes/origin/hack`). Si el nombre dado no tiene diagonal, o la búsqueda de arriba resulta en un nombre vacío, se aborta la búsqueda. Puedes dar explícitamente un nombre con `-c` en tal caso.
+
+`--no-track`::
+	No configura "río arriba", incluso si la variable de configuración `branch.autoSetupMerge` es Verdadera.
+
+`--orphan <nueva-rama>`::
+	Crea una rama nonata nueva, llamada _<rama-nueva>_. Todos los ficheros con seguimiento son removidos.
+
+`--ignore-other-worktrees`::
+	`git switch` refuses when the wanted ref is already checked out by another worktree. This option makes it check the ref out anyway. In other words, the ref can be held by more than one worktree.
+
+`--recurse-submodules`::
+`--no-recurse-submodules`::
+	Using `--recurse-submodules` will update the content of all active submodules according to the commit recorded in the superproject. If nothing (or `--no-recurse-submodules`) is used, submodules working trees will not be updated. Just like linkgit:git-submodule[1], this will detach `HEAD` of the submodules.
+
+EJEMPLOS
+--------
+
+El comando siguiente cambia a la rama "master":
+
+------------
+$ git switch master
+------------
+
+Después de haber trabajado en la rama equivocada cambiarías a la rama correcta con:
+
+------------
+$ git switch mytopic
+------------
+
+Sin embargo, tu rama "equivocada" y tu rama "mytopic" correcta pueden diferir en ficheros que has modificado localmente, en cuyo caso el cambio de arriba fallaría así:
+
+------------
+$ git switch mytopic
+error: You have local changes to 'frotz'; not switching branches.
+------------
+
+Puedes darle al comando la bandera `-m`, que llevará tus cambios locales a la rama nueva:
+
+------------
+$ git switch -m mytopic
+Applied autostash.
+Switched to branch 'mytopic'
+The following paths have local changes:
+M	frotz
+------------
+
+Después de cambiar de rama las modificaciones locales se vuelven a aplicar y _no_ son registradas en tu fichero de índice, de tal manera que `git diff` te mostraría qué modificaciones hiciste desde la punta de la nueva rama.
+
+Para regresar a la rama previa antes del salto que hicimos a mytopic (es decir, la rama "master"):
+
+------------
+$ git switch -
+------------
+
+You can grow a new branch from any commit. For example, switch to "`HEAD~3`" and create branch "`fixup`":
+
+------------
+$ git switch -c fixup HEAD~3
+Switched to a new branch 'fixup'
+------------
+
+Si quieres iniciar una rama nueva a partir de una rama remota con el mismo nombre:
+
+------------
+$ git switch new-topic
+Branch `new-topic` set up to track remote branch `new-topic` from `origin`
+Switched to a new branch `new-topic`
+------------
+
+Para saltar a confirmación `HEAD-3` para una inspección temporal o experimento, sin crear una rama nueva:
+
+------------
+$ git switch --detach HEAD~3
+HEAD is now at 9fc9555312 Merge branch 'cc/shared-index-permbits'
+------------
+
+Si resulta que lo que hayas hecho vale la pena mantenerlo, siempre puedes crear un nombre nuevo para ello (sin cambiar de rama):
+
+------------
+$ git switch -c good-surprises
+------------
+
+CONFIGURACIÓN
+-------------
+
+Todo debajo de ésta línea en ésta sección es incluido selectivamente de la documentación de linkgit:git-config[1]. El contenido es el mismo al que se encuentra ahí:
+[]
+
+
+
+[WARNING]
+====
+Missing `es/config/checkout.adoc`
+
+See original version for this content.
+====
+
+[]
+
+VER TAMBIÉN
+-----------
+linkgit:git-checkout[1], linkgit:git-branch[1]
+
+GIT
+---
+Parte de la suite de linkgit:git[1]

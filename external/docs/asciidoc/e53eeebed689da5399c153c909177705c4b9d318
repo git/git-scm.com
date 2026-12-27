@@ -1,0 +1,188 @@
+git-gc(1)
+=========
+
+名稱
+--
+git-gc - 清理不必要的檔案並最佳化本機儲存庫
+
+
+概要
+--
+[verse]
+'git gc' [--aggressive] [--auto] [--[no-]detach] [--quiet] [--prune=<日期> | --no-prune] [--force] [--keep-largest-pack]
+
+描述
+--
+在目前儲存庫中執行一些內務管理任務，比如壓縮檔案修訂（以減少磁碟空間並提高效能），移除之前呼叫 'git add' 所建立的不可達物件，打包參照，修剪參照日誌、rerere metadata 或過時的工作樹。也可以更新輔助索引，如提交圖。
+
+執行會建立物件的常見上層命令時，它們會檢查儲存庫自上次維護以來是否有大幅增長；如果有，就自動執行 `git gc`。如何停用這一行為，請參見下面的 `gc.auto`。
+
+手動執行 `git gc` 應該只在向儲存庫新增物件而不定期執行這種上層命令時才需要，以進行一次性的儲存庫最佳化，或者例如清理次優的大規模匯入。關於匯入情況的更多細節，請參見 linkgit:git-fast-import[1] 中的 「包裝檔案最佳化」 部分。
+
+選項
+--
+
+--aggressive::
+	'git gc' 通常很快就能完成，並兼顧磁碟空間利用率與效能。使用此選項時，'git gc' 會花更多時間徹底整理儲存庫，大部分最佳化效果都能長久保留。詳見下文的 <<AGGRESSIVE,積極最佳化>> 一節。
+
+--auto::
+	有了這個選項，'git gc' 就會檢查是否需要任何內務處理；如果不需要，它就會退出，不執行任何工作。
++
+這一啟發式判斷的工作方式，請參閱下文 <<CONFIGURATION,組態>> 一節中的 `gc.auto` 選項。
++
+一旦觸發內務管理（例如超過組態選項 `gc.auto` 和 `gc.autoPackLimit` 的限制），所有其他內務管理任務（如 reere、工作樹、reflog...）也都會執行。
+
+--detach::
+--no-detach::
+	如果系統支援，則在背景執行。這個選項會覆蓋 `gc.autoDetach` 設定。
+
+--cruft::
+--no-cruft::
+	當無法到達的物件過期時，將它們單獨打包到一個 cruft 包中，而不是將它們作為散裝物件儲存。`--cruft` 是預設開啟的。
+
+--max-cruft-size=<n>::
+	將無法存取的物件打包至廢棄包時，限制新廢棄包的大小最多為 `<n>` 位元組。此設定會覆蓋透過 `gc.maxCruftSize` 組態所指定的任何值。請參閱 linkgit:git-repack[1] 的 `--max-cruft-size` 選項以取得更多資訊。
+
+--expire-to=<目錄>::
+	將不可達物件打包至廢棄物件包時，若有被清理的物件，則將它們另存為一個包含被清理物件的廢棄物件包，寫入目錄 `<dir>`。此選項僅在與 `--cruft` 一併使用時生效。有關更多資訊，請參閱 linkgit:git-repack[1] 的 `--expire-to` 選項。
+
+--prune=<日期>::
+	清除早於指定日期的鬆散物件。預設為兩週前，可透過組態變數 `gc.pruneExpire` 變更。使用 --prune=now 時，清除物件不受日期限制。如果有其他處理程序同時寫入儲存庫，儲存庫損毀的風險會提高，請參閱下文的 <<NOTES,註解>>。預設啟用 --prune。
+
+--no-prune::
+	不要修剪任何鬆散的物件。
+
+--quiet::
+	抑制所有進度報告。
+
+--force::
+	強制執行 `git gc`，即使本儲存庫中可能有另一個 `git gc` 正在執行。
+
+--keep-largest-pack::
+	除了最大的非垃圾包、任何標註有 `.keep` 檔案的包，以及任何垃圾包，都會被合併成單一包。使用此選項時，會忽略 `gc.bigPackThreshold`。
+
+[[AGGRESSIVE]]
+積極最佳化
+-----
+
+當提供 `--aggressive` 選項時，linkgit:git-repack[1] 將被呼叫，並帶有 `-f` 旗標，這又將把 `--no-reuse-delta` 傳遞給 linkgit:git-pack-objects[1]。這將丟棄任何現有的 delta 並重新計算，代價是在重新打包上花費更多的時間。
+
+這方面的影響主要是永續性的，例如，當包和鬆散物件被凝聚成另一個包時，該包中現有的 delta 可能會被重新使用，但也有各種情況，我們可能會從一個較新的包中挑選一個次優 delta。
+
+此外，提供 `--aggressive` 將調整傳遞給 linkgit:git-repack[1] 的 `--depth` 和 `--window` 選項。見下面的 `gc.aggressiveDepth` 和 `gc.aggressiveWindow` 設定。透過使用較大的視窗尺寸，我們更有可能找到更多的最佳 deltas。
+
+在沒有執行自訂的效能基準的情況下，在一個指定的儲存庫上使用這個選項可能是不值得的。它需要更多的時間，而由此產生的空間/延遲最佳化可能值得也可能不值得。對於大多數使用者和他們的儲存庫來說，完全不使用這個選項是正確的權衡。
+
+[[CONFIGURATION]]
+組態
+--
+
+本節中此行之下的內容皆為從 linkgit:git-config[1] 文件中有選擇性地摘錄。其內容與該處相同：
+[]
+
+gc.aggressiveDepth::
+	指定 'git gc --aggressive' 的差異壓縮演算法使用的深度。預設為 50，與不使用 `--aggressive` 時 `--depth` 的預設值相同。
++
+詳見 linkgit:git-repack[1] 的 `--depth` 選項。
+
+gc.aggressiveWindow::
+	指定 'git gc --aggressive' 的差異壓縮演算法使用的視窗大小。預設為 250，比 `--window` 通常採用的預設值 10 大得多。
++
+詳見 linkgit:git-repack[1] 的 `--window` 選項。
+
+gc.auto::
+	當儲存庫中鬆散物件數大致超過此值時，`git gc --auto` 會將其封裝。某些上層命令會不時呼叫此命令進行輕量級垃圾回收。預設為 6700。
++
+設為 0 時，Git 會停用依鬆散物件數量自動封裝的功能，也會停用 `git gc --auto` 判斷是否需要維護時採用的所有其他啟發式規則，例如 `gc.autoPackLimit`。
+
+gc.autoPackLimit::
+	儲存庫中若有超過此數量的封裝檔沒有對應的 `*.keep` 檔案，`git gc --auto` 就會將它們合併成一個較大的封裝檔。預設為 50。將此項或 `gc.auto` 設為 0 均會停用這項功能。
++
+下文的 `gc.bigPackThreshold` 組態變數也會影響自動封裝上限的作用方式。
+
+gc.autoDetach::
+	如果系統支援，讓 `git gc --auto` 立即結束前景工作並轉至背景執行。預設為 true。未設定 `maintenance.autoDetach` 時，使用此項作為備援設定。
+
+gc.bigPackThreshold::
+	設為非零值時，執行 `git gc` 會保留超過指定大小的一般封裝檔（不含無用包）。效果類似 `--keep-largest-pack`，但不限於最大的一個，所有達到門檻的一般封裝檔都會保留。預設為零，支援單位後綴 'k'、'm' 和 'g'。
++
+如果要保留的封裝檔數超過 gc.autoPackLimit，Git 會忽略這項設定，重新封裝基礎封裝檔以外的所有封裝檔。之後封裝檔數應會降至 gc.autoPackLimit 以下，gc.bigPackThreshold 就會再次生效。
++
+如果可用記憶體不足以讓 `git repack` 順利執行，且未設定 `gc.bigPackThreshold`，也會排除最大的封裝檔，相當於執行 `git gc` 時指定 `--keep-largest-pack`。
+
+gc.writeCommitGraph::
+	設為 true 時，執行 linkgit:git-gc[1] 會重寫提交圖檔案。使用 `git gc --auto` 時，只有需要執行維護才更新提交圖。預設為 true。詳見 linkgit:git-commit-graph[1]。
+
+gc.logExpiry::
+	如果 gc.log 存在，且距上次寫入尚未超過 'gc.logExpiry'，`git gc --auto` 就只會輸出該檔案的內容並以結束碼 0 結束。預設為「1.day」。其他時間寫法見 `gc.pruneExpire`。
+
+gc.packRefs::
+	在儲存庫中執行 `git pack-refs` 後，早於 1.5.1.2 的 Git 就無法透過啞 HTTP 等簡單傳輸方式拓製它。此變數控制 'git gc' 是否執行 `git pack-refs`。可設為 `notbare`，僅在非裸儲存庫中啟用，也可設為布林值。預設為 `true`。
+
+gc.cruftPacks::
+	將不可達物件存入無用包，而不存為鬆散物件（見 linkgit:git-repack[1]）。預設為 `true`。
+
+gc.maxCruftSize::
+	限制重新封裝時新建的無用包的大小。同時指定 `--max-cruft-size` 時，以命令列選項為準。見 linkgit:git-repack[1] 的 `--max-cruft-size` 選項。
+
+gc.pruneExpire::
+	'git gc' 預設會呼叫 'prune --expire 2.weeks.ago'。如果透過 `gc.cruftPacks` 或 `--cruft` 啟用無用包，還會呼叫 'repack --cruft --cruft-expiration 2.weeks.ago'。此變數可變更寬限期。設為「now」會取消寬限期，一律立即清理不可達物件。設為「never」則禁止清理。寬限期有助於防止 'git gc' 與其他寫入同一儲存庫的行程同時執行時造成儲存庫損毀。見 linkgit:git-gc[1] 的「註解」一節。
+
+gc.worktreePruneExpire::
+	'git gc' 預設呼叫 'git worktree prune --expire 3.months.ago'。此變數可變更寬限期。設為「now」會取消寬限期，立即清理 `$GIT_DIR/worktrees` 中失效的項目。設為「never」則禁止清理。
+
+gc.reflogExpire::
+gc.<pattern>.reflogExpire::
+	'git reflog expire' 會移除早於指定時間的參照日誌項目，預設為 90 天。「now」使所有項目立即過期，「never」禁止過期。組態項目名稱中間可以加上「<pattern>」（例如「refs/stash」），僅對相符 <pattern> 的參照生效。
+
+gc.reflogExpireUnreachable::
+gc.<pattern>.reflogExpireUnreachable::
+	'git reflog expire' 會移除早於指定時間且從目前頂端不可達的參照日誌項目，預設為 30 天。「now」使所有項目立即過期，「never」禁止過期。組態項目名稱中間可以加上「<pattern>」（例如「refs/stash」），僅對相符 <pattern> 的參照生效。
++
+這類項目通常來自 `git commit --amend` 或 `git rebase`，指向修訂或重定基底之前的提交。多數使用者希望儘早讓已不屬於目前專案的歷史過期，因此預設保留期比 `gc.reflogExpire` 更短。
+
+gc.recentObjectsHook::
+	判斷是否刪除物件時（例如產生無用包或將不可達物件存為鬆散物件時），使用 shell 執行指定命令。Git 將其輸出解釋為物件 ID，把列出的物件視為「近期」物件，不考慮實際年齡。它們的修改時間按「現在」計算，因此這些物件以及從它們可達的物件都會保留。
++
+輸出必須每行恰好一個十六進位物件 ID，不能有其他內容。儲存庫中找不到的物件會被忽略。可以指定多個掛鉤，但所有掛鉤都必須正常結束，否則操作（產生無用包或將不可達物件解開封裝）會中止。
+
+gc.repackFilter::
+	重新封裝時，用指定篩選器將特定物件移到單獨的封裝檔。見 linkgit:git-repack[1] 的 `--filter=<篩選規格>` 選項。
+
+gc.repackFilterTo::
+	重新封裝並使用篩選器（見 `gc.repackFilter`）時，在指定位置建立封裝檔，儲存被濾出的物件。**警告：** 儲存庫必須能存取此位置，例如透過 Git 的備用物件資料庫機制。如果 Git 無法讀取包中的物件，可能會判定儲存庫損毀。見 linkgit:git-repack[1] 的 `--filter-to=<目錄>` 選項及 linkgit:gitrepository-layout[5] 的 `objects/info/alternates` 一節。
+
+gc.rerereResolved::
+	執行 'git rerere gc' 時，已解決的合併衝突記錄保留的天數。也可使用「1.month.ago」等易讀的時間形式。預設為 60 天。見 linkgit:git-rerere[1]。
+
+gc.rerereUnresolved::
+	執行 'git rerere gc' 時，尚未解決的合併衝突記錄保留的天數。也可使用「1.month.ago」等易讀的時間形式。預設為 15 天。見 linkgit:git-rerere[1]。
+[]
+
+[[NOTES]]
+註解
+--
+
+'git gc' 非常努力地不刪除在您的儲存庫中任何地方被引用的物件。特別是，它不僅會保留目前分支和標籤集所引用的物件，還會保留索引、遠端追蹤分支、 參照日誌（可能引用了後來被修改或迴繞的分支中的提交）以及 refs/* 名稱空間中的任何其他物件。請注意，附在一個物件上的註解（由 'git notes' 建立的那種）並不有助於保持該物件的活力。如果您期待一些物件被刪除，而它們沒有被刪除，請檢查所有這些位置，並決定在您的情況下，刪除這些引用是否有意義。
+
+另一方面，當 'git gc' 與另一個行程同時執行時，它有可能刪除另一個行程正在使用但還沒有建立引用的物件。這可能會導致其他行程失敗，或者如果其他行程後來添加了對被刪除物件的參照，則可能會破壞儲存庫。Git 有兩個功能可以大大緩解這個問題：
+
+. 任何修改時間晚於 `--prune` 日期的物件都會被保留，以及所有可從該物件到達的物件。
+
+. 大多數向資料庫新增物件的操作都會更新物件的修改時間，如果它已經存在，那麼 #1 就適用。
+
+然而，這些功能並不是一個完整的解決方案，所以同時執行命令的使用者不得不忍受一些損壞的風險（在實踐中似乎很低）。
+
+掛鉤
+--
+
+'git gc --auto' 命令將執行 'pre-auto-gc' 掛鉤。更多資訊請參見 linkgit:githooks[5]。
+
+
+另請參見
+----
+linkgit:git-prune[1] linkgit:git-reflog[1] linkgit:git-repack[1] linkgit:git-rerere[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

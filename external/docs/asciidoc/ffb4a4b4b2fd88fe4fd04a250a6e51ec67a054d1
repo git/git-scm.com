@@ -1,0 +1,394 @@
+git-clone(1)
+============
+
+名稱
+--
+git-clone - 拓製一個儲存庫到新的目錄
+
+
+概要
+--
+[synopsis]
+git clone [--template=<模板目錄>]
+	  [-l] [-s] [--no-hardlinks] [-q] [-n] [--bare] [--mirror]
+	  [-o <名稱>] [-b <名稱>] [-u <上傳封裝>] [--reference <儲存庫>]
+	  [--dissociate] [--separate-git-dir <Git目錄>]
+	  [--depth <深度>] [--[no-]single-branch] [--[no-]tags]
+	  [--recurse-submodules[=<路徑規格>]] [--[no-]shallow-submodules]
+	  [--[no-]remote-submodules] [--jobs <n>] [--sparse] [--[no-]reject-shallow]
+	  [--filter=<篩選條件> [--also-filter-submodules]] [--] <儲存庫>
+	  [<目錄>]
+
+描述
+--
+
+將儲存庫拓製到新建立的目錄中，為拓製儲存庫中的每個分支建立遠端追蹤分支（使用 `git branch --remotes` 可見），並建立、簽出從拓製儲存庫目前活動的分支派生的初始分支。
+
+拓製後，執行不帶引數的 `git fetch` 命令將更新所有遠端追蹤的分支，執行不帶引數的 `git pull` 命令將另把遠端 master 分支合併到目前 master 分支（如果存在）（如果附加 `--single-branch` 引數，則情況不同；請參閱下文）。
+
+透過在 `refs/remotes/origin` 下建立對遠端分支頭的參照，並透過初始化 `remote.origin.url` 和 `remote.origin.fetch` 組態變數來建立此預設設定。
+
+
+選項
+--
+`-l`::
+`--local`::
+	當要從中進行拓製的儲存庫位於本機電腦上時，此旗標會繞過常規的「Git 感知」傳輸機制，並透過複製 `HEAD` 以及 `objects` 和 `refs` 目錄下的所有內容來拓製儲存庫。在可能的情況下，會將 `.git/objects/` 目錄下的檔案建立硬連結以節省空間。
++
+如果儲存庫指定為本機路徑（例如，`/path/to/repo`），此為預設值，且 `--local` 引數實質上無任何作用。如果儲存庫指定為 URL，則忽略此旗標（且我們從不使用本機最佳化）。指定 `--no-local` 將在給定 `/path/to/repo` 時覆蓋預設值，改用常規 Git 傳輸方式。
++
+如果儲存庫的 `$GIT_DIR/objects` 有符號連結或者它就是符號連結，拓製將會失敗。這是一項安全措施，以防止透過解讀符號連結意外地複製檔案。
++
+出於安全原因，此選項不適用於其他使用者擁有的儲存庫，並且必須指定 `--no-local` 選項才能使拓製成功。
++
+*注意*：此操作可能會與來源儲存庫的併發修改發生衝突，類似於在修改 `<src>` 時執行 `cp -r <src> <dst>` 。
+
+`--no-hardlinks`::
+	從本機檔案系統上的儲存庫進行拓製時，強制複製 `.git/objects` 目錄下的檔案，而不使用硬連結。如果您要備份儲存庫，則可能需要這樣做。
+
+`-s`::
+`--shared`::
+	當要拓製的儲存庫位於本機電腦上時，不使用硬連結，而是自動設定 `.git/objects/info/alternates` 與來源儲存庫共享物件。產生的儲存庫開始時沒有其自己的任何物件。
++
+NOTE: *注意*：這可能是一個危險的操作；除非您瞭解它的作用，否則*不要*使用它。如果使用該選項拓製來源儲存庫，然後刪除來源儲存庫中的分支（或使用任何其他 Git 命令使現有提交不再被引用），一些物件可能會變得不再被引用（或懸空）。這些物件可能會被自動呼叫 `git maintenance run --auto` 的正常 Git 操作（如 `git commit`）移除。(參見 linkgit:git-maintenance[1]）如果這些物件被移除，並被拓製的儲存庫引用，那麼拓製的儲存庫就會損壞。
++
+在使用 `--shared` 拓製的儲存庫中，若執行 `git repack` 時未指定 `--local`，來源儲存庫的物件會被複製到拓製儲存庫的封裝檔中，因而失去 `clone --shared` 原先節省的磁碟空間。執行 `git gc` 則是安全的，因為它預設會使用 `--local`。
++
+如果要斷開用 `--shared` 拓製的儲存庫對其來源儲存庫的依賴關係，只需執行 `git repack -a` 即可將來源儲存庫中的所有物件複製到拓製儲存庫中的一個包中。
+
+`--reference=<儲存庫>`::
+`--reference-if-able=<儲存庫>`::
+	如果引用儲存庫位於本機電腦上，則自動設定 `.git/objects/info/alternates` 以從參考儲存庫獲取物件。使用現有的儲存庫作為備用儲存庫，則將需要從要拓製的儲存庫中複製較少的物件，從而降低了網路和本機儲存成本。當使用 `--reference-if-able` 時，不存在的目錄會被警告跳過，而不是中止拓製。
++
+NOTE: *注意*：請參閱 `--shared` 選項的註解，以及 `--dissociate` 選項。
+
+`--dissociate`::
+	從用 `--reference` 選項指定的參照儲存庫中借用物件僅是為了減少網路傳輸，並在拓製後透過製作借用物件的必要本機複本來停止從物件借用。當從已經從另一個儲存庫借用物件的儲存庫進行本機拓製時，也可以使用此選項：新儲存庫將從同一個儲存庫借用物件，並且該選項可用於停止借用。
+
+`-q`::
+`--quiet`::
+	靜默操作。進度不會報告給標準錯誤流。
+
+`-v`::
+`--verbose`::
+	冗餘執行。不影響向標準錯誤流報告進度狀態。
+
+`--progress`::
+	預設情況下，附加到終端機時，會將進度狀態報告給標準錯誤流，除非指定了 `--quiet` 選項。即使標準錯誤流未定向到終端機，該旗標也會強制顯示進度狀態。
+
+`--server-option=<選項>`::
+	使用通訊協定版本 2 進行通訊時，將指定的字串傳送到伺服器。指定的字串不得包含 _NUL_ 或 _LF_ 字元。伺服器對伺服器選項（包括未知選項）的處理方式因伺服器而異。當命令列中給出多個 `--server-option=<option>` 時，會依命令列中列出的順序將它們全部傳送到另一端。若命令列中未給出 `--server-option=<option>`，則改用組態變數 `remote.<name>.serverOption` 的值。
+
+`-n`::
+`--no-checkout`::
+	拓製完成後，不執行 `HEAD` 簽出操作。
+
+`--no-reject-shallow`::
+`--reject-shallow`::
+	如果來源儲存庫是一個淺層儲存庫，則失敗。`clone.rejectShallow` 組態變數可以用來指定預設值。
+
+`--bare`::
+	建立一個 『裸』 Git 儲存庫。也就是說，不要建立 _<目錄>_ 並將管理檔案放在 `<目錄>/.git`，而是將 _<目錄>_ 本身設為 `$GIT_DIR`。這顯然暗含著 `--no-checkout` 選項，因為沒有地方可以簽出工作樹。此外，遠端的分支頭直接複製到相應的本機分支頭，而不將它們對應到 `refs/remotes/origin/`。使用此選項時，不會建立遠端追蹤分支或相關組態變數。
+
+`--sparse`::
+	使用稀疏簽出（sparse-checkout），最初只簽出頂層目錄中的檔案。 linkgit:git-sparse-checkout[1] 命令可根據需要擴大工作區。
+
+`--filter=<篩選規格>`::
+	使用部分拓製功能，要求伺服器根據指定的物件篩選條件傳送部分可達物件。使用 `--filter` 時，指定的 _<篩選規則>_ 即作為部分拓製篩選器。
++
+若使用 `--filter=auto`，篩選規格將透過 'promisor-remote' 通訊協定（參見 linkgit:gitprotocol-v2[5]）自動決定，該協定會將用戶端接受的承諾遠端所公告的篩選規格進行合併（參見 linkgit:git-config[1] 中的 `promisor.acceptFromServer` 組態選項）。這允許伺服器為可用的承諾遠端建議最佳的篩選規格。
++
+與其他篩選規則相同，「auto」值會保留在組態中。這確保了未來的抓取操作將繼續適應伺服器目前的建議。
++
+有關其他所有可用篩選規格的詳細資訊，請參閱 linkgit:git-rev-list[1] 中的 `--filter=<filter-spec>` 選項。
++
+例如，`--filter=blob:none` 會篩選掉所有 blob（檔案內容），直到 Git 需要它們為止。此外，`--filter=blob:limit=<size>` 會篩選掉大小至少為 _<size>_ 的所有 blob。
+
+`--also-filter-submodules`::
+	同時對儲存庫中的任何子模組應用部分拓製篩選器。需要 `--filter` 和 `--recurse-submodules` 。這可以透過設定 `clone.filterSubmodules` 組態項目來預設開啟。
+
+`--mirror`::
+	建立來源儲存庫的鏡像。這預設包含 `--bare` 選項。與 `--bare` 相比，`--mirror` 不僅將源的本機分支對應到目標的本機分支，還對映所有參照（包括遠端追蹤分支，註解等）並設定了參照規格，因而在目標儲存庫中執行 `git remote update` 時，所有這些參照都會被覆蓋。
+
+`-o<名稱>`::
+`--origin=<名稱>`::
+	不使用遠端名稱 `origin` 來追蹤遠端儲存庫，而使用 _<名稱>_ 值。這會覆蓋設定中 `clone.defaultRemoteName` 的設定。
+
+`-b<名稱>`::
+`--branch=<名稱>`::
+	不將新建立的 `HEAD` 指向拓製儲存庫的 `HEAD` 所指向的分支，而是指向 _<分支名稱>_ 分支。在非裸儲存庫中，這是將被簽出的分支。`--branch` 也可以使用標籤並在產生的儲存庫中的提交時分離 `HEAD`。
+
+`--revision=<修訂版>`::
+	建立一個新的儲存庫，並抓取導向指定參照 _<rev>_（且僅包含該參照）的歷史，不建立任何遠端追蹤分支或本機分支，並將 `HEAD` 解除參照至 _<rev>_。此引數可以是可剝離至提交的參照名稱（例如 `refs/heads/main` 或 `refs/tags/v1.0`），或是十六進位物件名稱。此選項與 `--branch` 和 `--mirror` 不相容。
+
+`-u<上傳封裝程式>`::
+`--upload-pack=<upload-pack>`::
+	指定透過 ssh 存取要拓製的儲存庫時，在遠端執行命令的非預設路徑。
+
+`--template=<範本目錄>`::
+	指定將使用模板的目錄；（請參閱 linkgit:git-init[1] 的「模板目錄」部分。）
+
+`-c<鍵>=<值>`::
+`--config=<鍵>=<值>`::
+	在新建立的儲存庫中設定組態變數；這會在儲存庫初始化後、抓取遠端歷史記錄或簽出任何檔案之前立即生效。_<key>_ 的格式與 linkgit:git-config[1] 所預期的格式相同（例如，`core.eol=true`）。如果為相同的鍵指定多個值，則每個值都會寫入組態檔。這使得例如將額外的參照規則新增到 origin 遠端成為安全可行的操作。
++
+由於目前實作方式的限制，某些組態變數要等到初始獲取和簽出後才能生效。已知不會生效的組態變數有：`remote.<名稱> .mirror` 和 `remote.<名稱> .tagOpt`。如要修改，應改用相應的 `--mirror` 和 `--no-tags` 選項。
+
+`--depth=<深度>`::
+	建立一個「淺」拓製，將歷史記錄截斷為指定的提交次數。除非指定 `--no-single-branch`，否則預設會隱含 `--single-branch` 選項，以取得所有分支頂端附近的歷史記錄。若要淺層拓製子模組，也請同時指定 `--shallow-submodules`。
+
+`--shallow-since=<日期>`::
+	建立淺拓製，只包含指定的時間之後的歷史記錄。
+
+`--shallow-exclude=<參照>`::
+	建立一個有歷史的淺拓製，不包含可以被指定遠端分支或標籤存取的提交。本選項可以使用多次。
+
+`--single-branch`::
+`--no-single-branch`::
+	僅拓製直到單一分支末尾的歷史，該分支被 `--branch` 選項或主分支遠端 `HEAD` 指定。被建立儲存庫之後的獲取將只更新在拓製時被指定的遠端追蹤分支。如果在 `--single-branch` 拓製時，遠端 HEAD 未指向任何分支，則不會建立遠端追蹤分支。
+
+`--tags`::
+`--no-tags`::
+	控制是否拓製標籤。指定 `--no-tags` 時，此選項會透過設定 `remote.<remote>.tagOpt=--no-tags` 組態而成為永久設定。這確保了未來的 `git pull` 和 `git fetch` 不會跟隨任何標籤。隨後的明確標籤抓取仍將運作（參閱 linkgit:git-fetch[1]）。
++
+預設情況下，標籤會被拓製，因此傳遞 `--tags` 沒有效果，除非它取消了之前的 `--no-tags` 選項。
++
+可以與 `--single-branch` 結合使用，以拓製和維護除單一拓製分支外沒有其他引用的分支。這在例如維護某些儲存庫的預設分支的最小拓製以進行搜尋索引時有用。
+
+`--recurse-submodules[=<路徑規格>]`::
+	建立拓製後，根據提供的 <路徑規格> 初始化並拓製其中的子模組。如果未提供 `=<路徑規格>`，則將初始化並拓製所有子模組。對於由多個項目組成的路徑規格，可以多次賦予此選項。產生的拓製將把 `submodule.active` 設為提供的路徑規格。如果未提供路徑規格，產生的拓製將把 `submodule.active` 設為 "`.`" （表示所有子模組）。
++
+子模組會使用預設設定進行初始化與拓製。這相當於在拓製完成後立即執行 `git submodule update --init --recursive <路徑規格>`。若拓製的儲存庫沒有工作樹/簽出（即給出 `--no-checkout`/`-n`、`--bare` 或 `--mirror` 中的任一選項），則會忽略此選項。
+
+`--shallow-submodules`::
+`--no-shallow-submodules`::
+	所有拓製的子模組都將是淺拓製，深度為 1。
+
+`--remote-submodules`::
+`--no-remote-submodules`::
+	拓製的所有子模組將使用子模組的遠端追蹤分支的狀態來更新子模組，而不是超級項目的已記錄 SHA-1。等同於將 `--remote` 傳遞給 `git submodule update`。
+
+`--separate-git-dir=<Git目錄>`::
+	與其將拓製的儲存庫放置於預設位置，不如將其放置於指定的目錄，然後在此處建立與檔案系統無關的 Git 符號連結。結果是 Git 儲存庫可與工作樹分離。
+
+`--ref-storage-format=<格式>`::
+
+指定儲存庫的參照儲存 _<格式>_。需要其他設定的後端可接受 `<格式>://<附加引數>` 形式的引數，例如指定參照要存入哪個資料庫的連線字串。有效值如下：
++
+`files`;; 針對未打包的檔案與已打包的參照。
+ifndef::with-breaking-changes[]
+	這是預設設定。
+endif::with-breaking-changes[]
+`reftable`;; 使用 reftable 格式。
+ifdef::with-breaking-changes[]
+	這是預設設定。
+endif::with-breaking-changes[]
+[]
+
+`--ref-format=<格式>`::
+`--ref-storage-format=<格式>` 的舊名稱，已棄用。
+
+`--object-storage-format=<格式>`::
+指定儲存庫的物件儲存 _<格式>_。需要其他設定的後端可接受 `<格式>://<附加引數>` 形式的引數，例如儲存路徑，或指定物件要存入哪個資料庫的連線字串。有效值如下：
++
+`files[://<路徑>]`;; 用於儲存鬆散物件和封裝檔。這是預設格式。
++
+可透過選用引數指定另一個用來儲存物件的檔案系統路徑。相對路徑以 `$GIT_COMMON_DIR` 為基準解析。未提供引數時，預設為 `$GIT_COMMON_DIR/objects`。如果已設定 `GIT_OBJECT_DIRECTORY`，則忽略此引數。
+[]
++
+在本機拓製時（請參閱 `--local`），只要任一儲存庫採用非預設的物件儲存方式，就會改用一般的傳輸機制。
+
+`-j<n>`::
+`--jobs=<n>`::
+	同時抓取的子模組數。預設為 `submodule.fetchJobs` 選項。
+
+_<儲存庫>_::
+	要拓製的（可能是遠端的）<儲存庫>。有關指定儲存庫的更多資訊，請參閱下方的 <<URLS,GIT 地址>> 部分。
+
+_<目錄>_::
+	要拓製到的新目錄名稱。若未明確指定 `<目錄>`，則會使用來源儲存庫中的「人性化」部分（例如 `/path/to/repo.git` 對應 `repo`，`host.xz:foo/.git` 對應 `foo`）。僅當目錄為空時，才允許拓製到現有目錄。
+
+`--bundle-uri=<uri>`::
+	在從遠端抓取之前，先從指定的 _<uri>_ 抓取一個封裝檔，並將資料拓製到本機儲存庫中。封裝檔中的參照將儲存在隱藏的 `refs/bundle/*` 參照規格下。此選項與 `--depth`、`--shallow-since` 和 `--shallow-exclude` 不相容。
+
+:git-clone: 1
+GIT 地址[[URLS]]
+--------------
+
+通常，地址包含有關傳輸通訊協定，遠端伺服器的地址以及儲存庫路徑的資訊。對於某些傳輸通訊協定，一些資訊可能會缺失。
+
+Git 支援 ssh，git，http 和 https 通訊協定（此外，可以使用 ftp 和 ftps 進行獲取，但這效率低下且不建議使用；請勿使用）。
+
+Git 原生傳輸通訊協定（即 `git://` 地址）不進行身分驗證，在不安全的網路上應謹慎使用。
+
+以下語法可與它們搭配使用：
+
+- `ssh://[<user>@]<host>[:<port>]/<path-to-git-repo>`
+- `git://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+- `http[s]://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+- `ftp[s]://<主機地址>[:<埠>]/<Git 儲存庫路徑>`
+
+ssh 通訊協定也可以使用類似 scp 的語法：
+
+- `[<使用者名稱>@]<主機名稱>:/<Git 儲存庫路徑>`
+
+僅當第一個冒號之前沒有斜槓時才能辨識此語法。這有助於區分包含冒號的本機路徑。例如，可以將本機路徑 `foo:bar` 指定為絕對路徑，或者將 `./foo:bar` 指定為絕對路徑，以避免被誤辨識為 ssh url。
+
+ssh 和 git 通訊協定還支援 `~<使用者名稱>` 擴充：
+
+- `ssh://[<user>@]<host>[:<port>]/~<user>/<path-to-git-repo>`
+- `git://<主機地址>[:<埠>]/~<使用者名稱>/<Git 儲存庫路徑>`
+- `[<使用者名稱>@]<主機名稱>:~<使用者名稱>/<Git 儲存庫路徑>`
+
+對於本機儲存庫（Git 本身也支援），可以使用以下語法：
+
+- `/path/to/repo.git/`
+- `file:///path/to/repo.git/`
+
+ifndef::git-clone[]
+這兩種語法幾乎是等效的，除了在拓製時，前者隱含使用了 `--local` 選項。有關詳細資訊，請參閱 linkgit:git-clone[1]。
+endif::git-clone[]
+
+ifdef::git-clone[]
+這兩種語法幾乎是等效的，除了前者隱含使用了 `--local` 選項。
+endif::git-clone[]
+
+`git clone`、`git fetch` 和 `git pull`（但不包括 `git push`）也會接受合適的套件包檔案。參見 linkgit:git-bundle[1]。
+
+當 Git 不知道如何處理某種傳輸協定時，它會嘗試使用 `remote-<傳輸方式>` 遠端輔助程式（如果存在）。若要明確指定遠端輔助程式，可使用以下語法：
+
+- `<傳輸方式>::<位址>`
+
+其中，_<address>_ 可以是路徑、伺服器與路徑，或是由所呼叫的特定遠端輔助程式所辨識的任意類似 URL 的字串。有關詳細資訊，請參閱 linkgit:gitremote-helpers[7]。
+
+如果存在大量類似名稱的遠端儲存庫，並且您要為其使用不同的格式（這樣，您使用的地址將被重寫為有效的地址），則可以建立以下形式的設定：
+
+[verse]
+--
+	[url "__<實際基礎網址>__"]
+		insteadOf = _<其他基礎網址>_
+--
+
+例如，有如下：
+
+------------
+	[url "git://git.host.xz/"]
+		insteadOf = host.xz:/path/to/
+		insteadOf = work:
+------------
+
+類似「work:repo.git」或「host.xz:/path/to/repo.git」的 URL 會在任何接受 URL 的上下文中被重寫為「git://git.host.xz/repo.git」。
+
+如果您只想重寫用於推送的 URL，可以建立如下的設定區段：
+
+[verse]
+--
+	[url __<實際基礎網址>__]
+		pushInsteadOf = _<其他基礎網址>_
+--
+
+例如，有如下：
+
+------------
+	[url "ssh://example.org/"]
+		pushInsteadOf = git://example.org/
+------------
+
+類似「git://example.org/path/to/repo.git」的網址在推送時會被重寫為「ssh://example.org/path/to/repo.git」，但拉取時仍會使用原始網址。
+[]
+
+範例
+--
+
+* 從上游儲存庫拓製：
++
+------------
+$ git clone git://git.kernel.org/pub/scm/.../linux.git my-linux
+$ cd my-linux
+$ make
+------------
+
+
+* 建立一個從目前目錄複製的本地端拓製，但不進行簽出：
++
+------------
+$ git clone -l -s -n . ../copy
+$ cd ../copy
+$ git show-branch
+------------
+
+
+* 從上游儲存庫拓製時，借用現有的本機目錄：
++
+------------
+$ git clone --reference /git/linux.git \
+	git://git.kernel.org/pub/scm/.../linux.git \
+	my-linux
+$ cd my-linux
+------------
+
+
+* 建立裸儲存庫以將您的變更公開：
++
+------------
+$ git clone --bare -l /home/proj/.git /pub/scm/proj.git
+------------
+
+* 拓製另一個使用者的本機儲存庫：
++
+------------
+$ git clone --no-local /home/otheruser/proj.git /pub/scm/proj.git
+------------
+
+組態
+--
+
+本節中此行之下的內容皆為從 linkgit:git-config[1] 文件中有選擇性地摘錄。其內容與該處相同：
+[]
+
+:see-git-init:
+ifndef::git-init[]
+:see-git-init: (See the "TEMPLATE DIRECTORY" section of linkgit:git-init[1].)
+endif::[]
+
+`init.templateDir`::
+	指定將要複製模板的目錄。{see-git-init}
+`init.defaultBranch`::
+	允許覆蓋預設分支名稱，例如在初始化新儲存庫時。
+`init.defaultObjectFormat`::
+	允許覆寫新儲存庫的物件格式。參見 linkgit:git-init[1] 中的 `--object-format=`。並且，命令列選項和環境變數 `GIT_DEFAULT_HASH` 都優先於該設定。
+`init.defaultRefStorageFormat`::
+	覆寫新儲存庫預設的參照儲存格式。請參閱 linkgit:git-init[1] 的 `--ref-storage-format=`。命令列選項和 `GIT_DEFAULT_REF_STORAGE_FORMAT` 環境變數的優先順序都高於這項設定。
+`init.defaultRefFormat`::
+	`init.defaultRefStorageFormat` 已棄用的別名。
+`init.defaultObjectStorageFormat`::
+	覆寫新儲存庫預設的物件儲存格式。請參閱 linkgit:git-init[1] 的 `--object-storage-format=`。命令列選項和 `GIT_DEFAULT_OBJECT_STORAGE_FORMAT` 環境變數的優先順序都高於這項設定。
+
+init.defaultSubmodulePathConfig::
+	一個布林值，指定 `git init` 與 `git clone` 是否應自動將 `extensions.submodulePathConfig` 設為 `true`。這允許所有新儲存庫自動使用子模組路徑擴充。未設定時預設為 `false`。
+[]
+
+`clone.defaultRemoteName`::
+	拓製儲存庫時建立的遠端儲存庫的名稱。預設為 `origin`。
+ifdef::git-clone[]
+	可透過傳入 `--origin` 命令列選項來覆蓋。
+endif::[]
+ifndef::git-clone[]
+	它可以通過向 linkgit:git-clone[1] 
+	傳遞 `--origin` 命令列選項來覆蓋。
+endif::[]
+
+`clone.rejectShallow`::
+	如果是淺層儲存庫，則拒絕拓製；可以透過在命令列中傳遞 `--reject-shallow` 選項來重寫。
+ifndef::git-clone[]
+	參見 linkgit:git-clone[1].
+endif::[]
+
+`clone.filterSubmodules`::
+	如果提供了部分拓製篩選器（參見 linkgit:git-rev-list[1] 中的 `--filter` 選項），並且如果使用了 `--recurse-submodules` 選項，也會將篩選器適用於子模組。
+[]
+
+
+GIT
+---
+linkgit:git[1] 套件的一部分

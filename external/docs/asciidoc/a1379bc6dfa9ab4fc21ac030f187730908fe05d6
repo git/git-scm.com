@@ -1,0 +1,252 @@
+git-bundle(1)
+=============
+
+名稱
+--
+git-bundle - 透過存檔移動物件和參照
+
+
+概要
+--
+[verse]
+'git bundle' create [-q | --quiet | --progress]
+		    [--version=<版本>] <檔案> <git-rev-list-args>
+'git bundle' verify [-q | --quiet] <檔案>
+'git bundle' list-heads <檔案> [<參照名稱>...]
+'git bundle' unbundle [--progress] <檔案> [<參照名稱>...]
+
+描述
+--
+
+建立、解包和操作 「打包」 檔案。捆綁檔案用於 Git 物件的 「離線」 傳輸，而不需要在網路連線的另一端有一個活躍的 「伺服器」。
+
+它們可用於建立儲存庫的增量與完整備份（請參閱「範例」中的「完整備份」範例），以及將一個儲存庫中參照的狀態傳遞至另一個儲存庫（請參閱第二個範例）。
+
+能透過 `ssh://`、`https://` 等通訊協定抓取或讀取資料的 Git 命令，也可讀取套件檔。您可以使用 linkgit:git-clone[1] 從套件檔拓製新的儲存庫、使用 linkgit:git-fetch[1] 從中抓取，或使用 linkgit:git-ls-remote[1] 列出其中的參照。套件檔沒有對應的寫入操作，因此無法用 'git push' 推送到套件檔。
+
+套件包格式
+-----
+
+套件包是 `.pack` 檔案（見 linkgit:git-pack-objects[1]），有一個標頭說明套件包中包含哪些參照。
+
+就像底層的封裝檔格式一樣，套件包可以自給自足，包含所需的全部物件，也可以在建立時排除部分物件。請參閱下文的 <<OBJECT_PREREQUISITES,物件的先決條件>> 一節。
+
+使用修訂版排除法建立的套件包是使用 linkgit:git-pack-objects[1] 的 `--thin` 選項建立的 「輕量包」，並使用 linkgit:git-index-pack[1] 的 `--fix-thin` 選項解除捆綁。
+
+使用修訂排除法時，沒有建立「厚包」的選項，使用者不須擔心此差異。透過使用「薄包」，使用排除法建立的捆綁檔體積較小。它們在底層是「薄」的，此處僅作為一種好奇，並作為其他文件的參考。
+
+更多細節見 linkgit:gitformat-bundle[5] ，以及 linkgit:gitformat-pack[5] 中關於 「輕量包」 的討論。
+
+選項
+--
+
+create [options] <檔案> <git-rev-list-args>::
+	用來建立一個名為 '<檔案>' 的套件包。這需要 '<git-rev-list-args>' 引數來定義包的內容。 '選項' 包含 'git bundle create' 子命令的特定選項。如果 'file' 是 '-'，捆綁內容將被寫入標準輸出流。
+
+verify <檔案>::
+	檢查套件檔是否有效，以及能否順利套用至目前的儲存庫。除了檢查套件格式本身，還會確認必要的前置提交都已存在，且其歷史在目前的儲存庫中完整連通。若有缺少的提交，'git bundle' 會列出來，最後再顯示其他功能資訊，例如「物件篩選器」。詳見 linkgit:gitformat-bundle[5] 的「功能」一節。成功時結束狀態碼為零；套件檔無效時為非零。若 'file' 是 `-`，則從標準輸入讀取套件檔。
+
+list-heads <檔案>::
+	列出捆綁中定義的參照。如果後面是參照清單，則只印出與之相符的參照。如果 'file' 是 `-`，則從標準輸入流中讀取套件包檔案。
+
+unbundle <檔案>::
+	將套件包中的物件傳遞給 'git index-pack' 以儲存在儲存庫中，然後印出所有已定義引用的名稱。如果給出參照清單，則只印出與清單相符的參照。這實際上是一個底層命令，只應由 'git fetch' 呼叫。如果 'file' 為 `-`，則從標準輸入讀取套件包。
+
+<git-rev-list-args>::
+	一組 'git rev-parse' 與 'git rev-list' 可接受的引數，指定要傳輸的物件及參照，其中必須包含具名參照（請參閱下文的 <<SPECIFYING_REFERENCES,指定參照>>）。例如，`master~10..master` 會將目前的 master 參照和從其第十代祖先提交以來新增的所有物件一起封裝。可封裝的參照及物件數量並無明定上限。
+
+
+[<參照名稱>...]::
+	用於限制報告的可用引用的清單。這主要是對 'git fetch' 有用，它希望只收到那些要求的參照，而不一定是包中的所有內容（此時， 'git bundle' 就像 'git fetch-pack'）。
+
+--progress::
+	當標準錯誤流連線到終端機時，除非指定了 -q，否則預設情況下會在標準錯誤流上報告進展狀態。即使標準錯誤流沒有指向終端機，這個旗標也會強制顯示進度狀態。
+
+--version=<版本>::
+	指定套件版本。版本 2 是較舊的格式，僅可用於 SHA-1 儲存庫；較新的版本 3 包含允許擴充的功能。預設值為最舊的支援格式，基於所使用的雜湊演算法。
+
+-q::
+--quiet::
+	這個旗標使命令不在標準錯誤流中報告其進度。
+
+[[SPECIFYING_REFERENCES]]
+指定參照
+----
+
+要將指定的版本打入套件包，必須同時給出參照名。也可以使用 `--all` 打包所有參照。
+
+可以打包一個以上的參照，也可以指定一組以上的先決條件物件。被打包的物件是那些不包含在先決條件組合中的物件。
+
+'git bundle create' 命令使用與 `git rev-parse --abbrev-ref=loose` 相同的規則為您解析參照名稱。每個先決條件都可以明確指定（例如 `^master~10` ），或者隱含地指定（例如 `master~10..master`，`--since=10.days.ago master`）。
+
+這些簡單情況皆無問題（假設我們有「master」與「next」分支）：
+
+----------------
+$ git bundle create master.bundle master
+$ echo master | git bundle create master.bundle --stdin
+$ git bundle create master-and-next.bundle master next
+$ (echo master; echo next) | git bundle create master-and-next.bundle --stdin
+----------------
+
+這些也是如此（還有相同的但省略了 `--stdin` 的例子）：
+
+----------------
+$ git bundle create recent-master.bundle master~10..master
+$ git bundle create recent-updates.bundle master~10..master next~5..next
+----------------
+
+無法接受無法解析為參照的修訂名稱或範圍（其右側）：
+
+----------------
+$ git bundle create HEAD.bundle $(git rev-parse HEAD)
+fatal: 拒絕產生空套件包。
+$ git bundle create master-yesterday.bundle master~10..master~5
+fatal: 拒絕產生空套件包。
+----------------
+
+[[OBJECT_PREREQUISITES]]
+物件的先決條件
+-------
+
+在建立套件包時，可以建立一個獨立的套件包，可以在沒有共同歷史的儲存庫中解綁，也可以提供負修訂，以排除歷史早期部分所需的物件。
+
+向 `git bundle create` 提供一個版本（例如 `new`），會建立包含從該版本可達的所有物件的封裝檔。在任何儲存庫中解開該包，都可以得到直至 `new` 的完整歷史：
+
+----------------
+$ git bundle create full.bundle new
+----------------
+
+給出 `old..new` 這樣的版本範圍時，產生的包要求接收儲存庫中已經存在版本 `old` 及其所有可達物件，才能解包：
+
+----------------
+$ git bundle create full.bundle old..new
+----------------
+
+一個自給自足的套件包無需任何先決條件即可解壓縮至任何位置，甚至可解壓縮至空的儲存庫中，或從中拓製（即 `new`，而非 `old..new`）。
+
+謹慎行事是可以的，使捆綁檔案包含已經在目的地的物件，因為在目的地解包時這些物件會被忽略。
+
+如果希望提供與直接拓製來源儲存庫時相同的一組參照，請將 `--branches --tags` 用作 `<git-rev-list-args>`。
+
+'git bundle verify' 命令可以用來檢查您的接收庫是否有一個套件包所需的先決條件提交。
+
+範例
+--
+
+我們將討論兩種情況：
+
+1. 對儲存庫進行完整備份
+2. 在兩臺機器沒有直接連線時，將一個儲存庫的歷史傳輸到另一臺機器
+
+首先來看儲存庫的完整備份。下面的命令會對儲存庫進行一次完整備份，其含義是將所有參照都包含在 bundle 中：
+
+----------------
+$ git bundle create backup.bundle --all
+----------------
+
+但再次強調，這僅針對參照：也就是說，您只會包含參照以及從這些參照可達的提交。您不會包含其他本機狀態，例如索引內容、工作樹、暫存、儲存庫級設定、掛鉤等。
+
+之後您可以例如使用 linkgit:git-clone[1] 來恢復該儲存庫：
+
+----------------
+$ git clone backup.bundle <new directory>
+----------------
+
+假設您想把 A 機器上的儲存庫 R1 的歷史記錄轉移到 B 機器上的另一個儲存庫 R2。由於某種原因，A 和 B 之間不允許直接連線，但我們可以透過某種機制（CD、電子郵件等）把資料從 A 轉移到 B。我們想用 R1 中的分支 master 上的開發來更新 R2。
+
+為了啟動這個過程，您可以先建立一個沒有任何先決條件的套件包。您可以使用一個標籤來記住您最後處理的提交，以方便以後用增量的套件包來更新其他儲存庫：
+
+----------------
+machineA$ cd R1
+machineA$ git bundle create file.bundle master
+machineA$ git tag -f lastR2bundle master
+----------------
+
+接著將 file.bundle 傳送到目標機器 B。由於此套件包無需解開任何現有的物件，因此可透過拓製它來在機器 B 上建立一個新的儲存庫：
+
+----------------
+機器 B $ git clone -b master /home/me/tmp/file.bundle R2
+----------------
+
+這將在產生的儲存庫中定義一個名為 "origin" 的遠端，讓您從套件包中獲取和拉取。R2 中的 $GIT_DIR/config 檔案將有一個這樣的項目：
+
+------------------------
+[remote "origin"]
+    url = /home/me/tmp/file.bundle
+    fetch = refs/heads/*:refs/remotes/origin/*
+------------------------
+
+要更新產生的 mine.git 儲存庫，您可以在用增量更新替換儲存在 /home/me/tmp/file.bundle 的封裝檔後，執行抓取或拉取。
+
+在原始儲存庫中再工作一段時間後，您可以建立一個增量包來更新另一個儲存庫：
+
+----------------
+machineA$ cd R1
+machineA$ git bundle create file.bundle lastR2bundle..master
+machineA$ git tag -f lastR2bundle master
+----------------
+
+接著將套件包傳送到另一台機器，取代 /home/me/tmp/file.bundle，並從其中拉取。
+
+----------------
+machineB$ cd R2
+machineB$ git pull
+----------------
+
+如果您知道預期的接收庫應該在哪次提交中擁有必要的物件，您可以用這些知識來指定先決條件，給出一個截止點來限制產生的套件包中的修訂和物件。前面的例子為此使用了 lastR2bundle 標籤，但您也可以使用任何其他選項，就像您給 linkgit:git-log[1] 命令的那樣。這裡有更多的例子：
+
+您可以使用一個在兩者中都存在的標籤：
+
+----------------
+$ git bundle create mybundle v1.0.0..master
+----------------
+
+您可以使用基於時間的先決條件：
+
+----------------
+$ git bundle create mybundle --since=10.days master
+----------------
+
+您可以使用提交的數量：
+
+----------------
+$ git bundle create mybundle -10 master
+----------------
+
+您可以執行 `git-bundle verify` 來看看您是否可以從一個用先決條件建立的包中提取：
+
+----------------
+$ git bundle verify mybundle
+----------------
+
+這將列出您必須有哪些提交才能從套件包中提取，如果您沒有這些提交就會出錯。
+
+從接收者儲存庫的角度來看，一個套件包就像一個普通的儲存庫，它從那裡獲取或拉取。例如，您可以在獲取的時候對映參照：
+
+----------------
+$ git fetch mybundle master:localRef
+----------------
+
+您也可以看看它提供哪些參照：
+
+----------------
+$ git ls-remote mybundle
+----------------
+
+討論
+--
+
+對儲存庫做完整備份的一種天真方式是執行類似 `cp -r <repo> <destination>` 的操作。但不建議這樣做，因為在複製過程中儲存庫可能仍在被寫入，進而導致 `<destination>` 中的某些檔案被損壞。
+
+因此建議使用 Git 工具來備份儲存庫，無論是用本命令還是例如 linkgit:git-clone[1]。但請記住，這些工具無法備份參照與提交以外的狀態。換言之，它們無法協助您備份索引內容、工作樹、暫存區、儲存庫級組態、掛鉤等。
+
+另見 linkgit:gitfaq[7] 中的 "TRANSFERS" 一節，討論跨系統檔案同步相關的問題。
+
+檔案格式
+----
+
+請參見 linkgit:gitformat-bundle[5]。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

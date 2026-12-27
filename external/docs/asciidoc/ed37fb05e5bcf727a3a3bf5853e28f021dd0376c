@@ -1,0 +1,230 @@
+git-http-backend(1)
+===================
+
+名稱
+--
+git-http-backend - HTTP 上 Git 的伺服器端實作
+
+概要
+--
+[verse]
+'git http-backend'
+
+描述
+--
+這個簡單的 CGI 程式會將儲存庫內容提供給透過 http:// 或 https:// 通訊協定連線的 Git 用戶端。用戶端可使用智慧型 HTTP 通訊協定或向下相容的簡易 HTTP 通訊協定抓取資料，也可使用智慧型 HTTP 通訊協定推送資料。適當設定後，還支援效率更高的 Git「v2」通訊協定，請參閱下文 <<ENVIRONMENT,環境>> 一節對 `GIT_PROTOCOL` 的說明。
+
+它驗證該目錄是否有魔術檔案 "git-daemon-export-ok"，它將拒絕匯出任何沒有明確標記為這種方式匯出的 Git 目錄（除非設定了 `GIT_HTTP_EXPORT_ALL` 環境變數）。
+
+預設情況下，只有 `upload-pack` 服務被啟用，它為 'git fetch-pack' 和 'git ls-remote' 用戶端服務，這些用戶端被 'git fetch'、'git pull' 和 'git clone' 呼叫。如果用戶端經過驗證，`receive-pack` 服務將被啟用，它為 'git send-pack' 用戶端服務，該服務由 'git push' 呼叫。
+
+服務
+--
+這些服務可以使用每個庫的組態檔來啟用/停用：
+
+http.getanyfile::
+	這是為早於 1.6.6 版本的 Git 用戶端提供服務，這些用戶端無法使用上傳封裝服務。啟用後，用戶端能夠讀取儲存庫內的任何檔案，包括無法從分支到達但仍存在的物件。預設情況下是啟用的，但儲存庫可以透過將此參照規格設為 `false` 來停用此功能。
+
+http.uploadpack::
+	這為 'git fetch-pack' 和 'git ls-remote' 用戶端服務。它在預設情況下是啟用的，但儲存庫可以透過將此組態項目設為 `false` 來停用它。
+
+http.receivepack::
+	此項目供 `git send-pack` 客戶端使用，允許推送。預設情況下，匿名使用者無法使用，而透過網路伺服器驗證的使用者則可以。若將此項目設定為 `false`，即可停用此功能；若將其設定為 `true`，則所有使用者（包含匿名使用者）皆可啟用。
+
+http.uploadarchive::
+	它為透過 HTTP/HTTPS 通訊協定進行遠端封存的 `git archive` 用戶端提供服務。預設停用。僅在通訊協定 v2 下工作。
+
+地址翻譯
+----
+為決定儲存庫在磁碟上的位置，'git http-backend' 會將由 Web 伺服器自動設定的環境變數 PATH_INFO，與必須在 Web 伺服器組態中手動設定的 GIT_PROJECT_ROOT 變數進行串接。若未設定 GIT_PROJECT_ROOT，'git http-backend' 則會讀取同樣由 Web 伺服器自動設定的 PATH_TRANSLATED。
+
+[[EXAMPLES]]
+範例
+--
+下面所有的例子都把 `http://$hostname/git/foo/bar.git` 對應到 `/var/www/git/foo/bar.git`。
+
+Apache 2.x::
+	確保啟用 mod_cgi、mod_alias 和 mod_env，適當地設定 GIT_PROJECT_ROOT（或 DocumentRoot），並建立指向 CGI 的 ScriptAlias：
++
+----------------------------------------------------------------
+SetEnv GIT_PROJECT_ROOT /var/www/git
+SetEnv GIT_HTTP_EXPORT_ALL
+ScriptAlias /git/ /usr/libexec/git-core/git-http-backend/
+
+# 若搭配 Apache 與新版 git-http-backend，這一行通常可以省略。
+# 網頁伺服器會將標頭放入環境變數 HTTP_GIT_PROTOCOL，
+# 而 http-backend 會將其值複製到
+# GIT_PROTOCOL。但若使用其他網頁伺服器，可能就需要這一行或類似的設定；
+# 若要支援不會自動複製此值的舊版 Git，
+# 也可能需要這一行。
+#
+# 即使使用新版 Git，也可以由網頁伺服器設定 GIT_PROTOCOL。
+# 其值優先於 HTTP_GIT_PROTOCOL，
+# 因此可用來覆寫用戶端的要求。
+SetEnvIf Git-Protocol ".*" GIT_PROTOCOL=$0
+----------------------------------------------------------------
++
+若要啟用匿名讀取但需驗證的寫入存取，必須對初始參照公告（我們透過查詢字串中的 service 參數偵測為推送）以及 receive-pack 呼叫本身進行授權：
++
+----------------------------------------------------------------
+RewriteCond %{QUERY_STRING} service=git-receive-pack [OR]
+RewriteCond %{REQUEST_URI} /git-receive-pack$
+RewriteRule ^/git/ - [E=AUTHREQUIRED:yes]
+
+<LocationMatch "^/git/">
+	Order Deny,Allow
+	Deny from env=AUTHREQUIRED
+
+	AuthType Basic
+	AuthName "Git Access"
+	Require group committers
+	Satisfy Any
+	...
+</LocationMatch>
+----------------------------------------------------------------
++
+如果您沒有 `mod_rewrite` 可用來比對查詢字串，只需保護 `git-receive-pack` 本身即可，比如：
++
+----------------------------------------------------------------
+<LocationMatch "^/git/.*/git-receive-pack$">
+	AuthType Basic
+	AuthName "Git Access"
+	Require group committers
+	...
+</LocationMatch>
+----------------------------------------------------------------
++
+在這種模式下，伺服器將不會請求驗證，直到用戶端實際開始推送的物件協商階段，而不是在最初的接觸中。由於這個原因，您必須在任何應該接受推送的儲存庫中啟用 `http.receivepack` 組態選項。如果沒有設定 `http.receivepack`，預設行為是拒絕任何未經驗證的使用者的推送；因此初始請求將向用戶端報告 `403 Forbidden`，甚至不給驗證機會。
++
+要對讀和寫都要求驗證，可以在儲存庫或它的一個父目錄周圍使用 Location 指令：
++
+----------------------------------------------------------------
+<Location /git/private>
+	AuthType Basic
+	AuthName "Private Git Access"
+	Require group committers
+	...
+</Location>
+----------------------------------------------------------------
++
+要在同一個網址上為 gitweb 提供服務，使用 ScriptAliasMatch，只對那些 'git http-backend' 可以處理的網址進行比對，其餘的轉發給 gitweb：
++
+----------------------------------------------------------------
+ScriptAliasMatch \
+	"(?x)^/git/(.*/(HEAD | \
+			info/refs | \
+			objects/(info/[^/]+ | \
+				 [0-9a-f]{2}/[0-9a-f]{38} | \
+				 pack/pack-[0-9a-f]{40}\.(pack|idx)) | \
+			git-(upload|receive)-pack))$" \
+	/usr/libexec/git-core/git-http-backend/$1
+
+ScriptAlias /git/ /var/www/cgi-bin/gitweb.cgi/
+----------------------------------------------------------------
++
+在單一儲存庫中為來自不同 linkgit:gitnamespaces[7] 的多個儲存庫提供服務：
++
+----------------------------------------------------------------
+SetEnvIf Request_URI "^/git/([^/]*)" GIT_NAMESPACE=$1
+ScriptAliasMatch ^/git/[^/]*(.*) /usr/libexec/git-core/git-http-backend/storage.git$1
+----------------------------------------------------------------
+
+加速靜態 Apache 2.x::
+	與上述情況類似，但 Apache 可以用來回傳儲存在磁碟上的靜態檔案。在許多系統上，這可能更有效率，因為 Apache 可以要求核心將檔案內容從檔案系統直接複製到網路上：
++
+----------------------------------------------------------------
+SetEnv GIT_PROJECT_ROOT /var/www/git
+
+AliasMatch ^/git/(.*/objects/[0-9a-f]{2}/[0-9a-f]{38})$          /var/www/git/$1
+AliasMatch ^/git/(.*/objects/pack/pack-[0-9a-f]{40}.(pack|idx))$ /var/www/git/$1
+ScriptAlias /git/ /usr/libexec/git-core/git-http-backend/
+----------------------------------------------------------------
++
+這可以與 gitweb 的設定相結合：
++
+----------------------------------------------------------------
+SetEnv GIT_PROJECT_ROOT /var/www/git
+
+AliasMatch ^/git/(.*/objects/[0-9a-f]{2}/[0-9a-f]{38})$          /var/www/git/$1
+AliasMatch ^/git/(.*/objects/pack/pack-[0-9a-f]{40}.(pack|idx))$ /var/www/git/$1
+ScriptAliasMatch \
+	"(?x)^/git/(.*/(HEAD | \
+			info/refs | \
+			objects/info/[^/]+ | \
+			git-(upload|receive)-pack))$" \
+	/usr/libexec/git-core/git-http-backend/$1
+ScriptAlias /git/ /var/www/cgi-bin/gitweb.cgi/
+----------------------------------------------------------------
+
+Lighttpd::
+	確保 `mod_cgi`、`mod_alias`、`mod_auth`、`mod_setenv` 已經載入，然後適當設定 `GIT_PROJECT_ROOT`，並將所有請求重新導向到 CGI：
++
+----------------------------------------------------------------
+alias.url += ( "/git" => "/usr/lib/git-core/git-http-backend" )
+$HTTP["url"] =~ "^/git" {
+	cgi.assign = ("" => "")
+	setenv.add-environment = (
+		"GIT_PROJECT_ROOT" => "/var/www/git",
+		"GIT_HTTP_EXPORT_ALL" => ""
+	)
+}
+----------------------------------------------------------------
++
+要啟用匿名的讀取存取，但要有驗證的寫入存取：
++
+----------------------------------------------------------------
+$HTTP["querystring"] =~ "service=git-receive-pack" {
+	include "git-auth.conf"
+}
+$HTTP["url"] =~ "^/git/.*/git-receive-pack$" {
+	include "git-auth.conf"
+}
+----------------------------------------------------------------
++
+其中 `git-auth.conf` 看起來像：
++
+----------------------------------------------------------------
+auth.require = (
+	"/" => (
+		"method" => "basic",
+		"realm" => "Git Access",
+		"require" => "valid-user"
+	       )
+)
+# ...並在此設定auth.backend
+----------------------------------------------------------------
++
+要求對讀和寫都進行驗證：
++
+----------------------------------------------------------------
+$HTTP["url"] =~ "^/git/private" {
+	include "git-auth.conf"
+}
+----------------------------------------------------------------
+
+
+[[ENVIRONMENT]]
+環境
+--
+`git http-backend` 依賴於由呼叫的網路伺服器設定的 `CGI` 環境變數，包括：
+
+* PATH_INFO（如果設定了 GIT_PROJECT_ROOT，否則為 PATH_TRANSLATED）
+* REMOTE_USER
+* REMOTE_ADDR
+* CONTENT_TYPE
+* QUERY_STRING
+* REQUEST_METHOD
+
+`GIT_HTTP_EXPORT_ALL` 環境變數可以傳遞給 'git-http-backend'，以繞過在允許匯出每個儲存庫前對 "git-daemon-export-ok" 檔案的檢查。
+
+`GIT_HTTP_MAX_REQUEST_BUFFER` 環境變數（或 `http.maxRequestBuffer` 組態變數）可以被設為改變 git 在獲取過程中所處理的最大參照協商請求；任何需要更大緩衝區的獲取將不會成功。這個值通常不需要改變，但如果您從一個有大量引用的儲存庫中獲取，可能會有幫助。這個值可以指定一個單位（例如，`100M` 表示 100 兆位元組）。預設是 10 兆位元組。
+
+用戶端可透過 `Git-Protocol` HTTP 請求標頭，偵測伺服器是否支援 v2 通訊協定等選用功能。要支援這些功能，須將標頭內容傳入 `GIT_PROTOCOL` 環境變數。多數網頁伺服器會以 `HTTP_GIT_PROTOCOL` 變數將標頭傳給 CGI，`git-http-backend` 再自動將內容複製到 `GIT_PROTOCOL`。有些伺服器只傳遞特定的標頭，這時就要另外設定。請參閱上文 <<EXAMPLES,範例>> 中 Apache 設定對 `Git-Protocol` 的說明。
+
+後端程式會將 `GIT_COMMITTER_NAME` 設定為 `$REMOTE_USER`，並將 `GIT_COMMITTER_EMAIL` 設定為 `$\{REMOTE_USER}\@http.$\{REMOTE_ADDR\}`，確保由 `git-receive-pack` 建立的參照日誌包含執行推送的遠端使用者的一些辨識資訊。
+
+所有 `CGI` 環境變數對 'git-receive-pack' 呼叫的每個掛鉤都是可用的。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

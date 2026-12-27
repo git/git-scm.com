@@ -40,7 +40,8 @@ headings:
 <div class="verseblock">
 <pre class="content"><em>git repack</em> [-a] [-A] [-d] [-f] [-F] [-l] [-n] [-q] [-b] [-m]
 	[--window=&lt;n&gt;] [--depth=&lt;n&gt;] [--threads=&lt;n&gt;] [--keep-pack=&lt;pack-name&gt;]
-	[--write-midx] [--name-hash-version=&lt;n&gt;] [--path-walk]</pre>
+	[--write-midx[=&lt;mode&gt;]] [--name-hash-version=&lt;n&gt;] [--path-walk]
+	[--filter=&lt;filter-spec&gt;] [--drop-filtered [--dry-run]]</pre>
 </div>
 </div>
 </div>
@@ -150,6 +151,23 @@ headings:
 <dd>
 <p>Grava o pacote contendo os objetos filtrados no diretório <span class='synopsis'><em>&lt;dir&gt;</em></span>. Útil apenas com <span class='synopsis'><code>--filter</code></span>. Isso pode ser usado para colocar o pacote num diretório de objetos separado que é acessado através do mecanismo alternativo do Git. <strong>AVISO:</strong> Se o arquivo do pacote que contém os objetos filtrados não estiver acessível, o repositório pode ficar corrompido, pois pode não ser possível acessar os objetos nesse arquivo de pacote. Consulte as seções <span class='synopsis'><code>objects</code></span> e <span class='synopsis'><code>objects/info/alternates</code></span> do <a href='{{< relurl "docs/gitrepository-layout/pt_BR" >}}'>gitrepository-layout[5]</a>.</p>
 </dd>
+<dt class="hdlist1" id="git-repack---drop-filtered"> <a class="anchor" href="#git-repack---drop-filtered"></a>--drop-filtered </dt>
+<dd>
+<p>Delete the local objects that match the <span class='synopsis'><code>--filter</code></span> specification instead of keeping them in a separate packfile, reclaiming the disk space they occupy. This is intended for partial clones, where the filtered objects are promisor objects that remain recoverable from the promisor remote and are lazily re-fetched on demand when they are next needed.</p>
+<div class="paragraph">
+<p>Only large blobs are supported for now, so <span class='synopsis'><code>--filter=blob:limit=</code><em>&lt;n&gt;</em></span> is currently the only accepted filter. Because dropped objects must be recoverable, this option requires a promisor remote to be configured and refuses to run otherwise.</p>
+</div>
+<div class="paragraph">
+<p>This option requires <span class='synopsis'><code>-a</code></span>, and implies <span class='synopsis'><code>-d</code></span>: the objects are dropped by rebuilding the promisor pack without them and then removing the now redundant old packs, so the redundant packs must be deleted for the space to actually be reclaimed. It is incompatible with <span class='synopsis'><code>--filter-to</code></span> and with bitmap writing (<span class='synopsis'><code>-b</code></span>/<span class='synopsis'><code>--write-bitmap-index</code></span>), since filtering breaks the single-pack closure that bitmaps require. A bitmap setting coming from configuration is silently disabled for the duration of the command.</p>
+</div>
+<div class="paragraph">
+<p>As a convenience, since dropped objects remain recoverable by lazy fetch, <span class='synopsis'><code>--drop-filtered</code></span> refuses to run while another operation (merge, rebase, am, cherry-pick, revert, or bisect) is in progress, to avoid a surprising network fetch mid-operation, and refuses to drop any blob that the current index references, since such a blob would only be lazily re-fetched by the next command that inspects the working tree. These checks are skipped in bare repositories, which have neither a working tree nor an index.</p>
+</div>
+</dd>
+<dt class="hdlist1" id="git-repack---dry-run"> <a class="anchor" href="#git-repack---dry-run"></a>--dry-run </dt>
+<dd>
+<p>Only meaningful with <span class='synopsis'><code>--drop-filtered</code></span>. List the objects that would be dropped, one object ID per line, without rebuilding any pack or deleting anything.</p>
+</dd>
 <dt class="hdlist1" id="git-repack--b"> <a class="anchor" href="#git-repack--b"></a>-b </dt>
 <dt class="hdlist1" id="git-repack---write-bitmap-index"> <a class="anchor" href="#git-repack---write-bitmap-index"></a>--write-bitmap-index </dt>
 <dd>
@@ -195,9 +213,40 @@ headings:
 </div>
 </dd>
 <dt class="hdlist1" id="git-repack--m"> <a class="anchor" href="#git-repack--m"></a>-m </dt>
-<dt class="hdlist1" id="git-repack---write-midx"> <a class="anchor" href="#git-repack---write-midx"></a>--write-midx </dt>
+<dt class="hdlist1" id="git-repack---write-midxltmodegt"> <a class="anchor" href="#git-repack---write-midxmode"></a> <a class="anchor" href="#git-repack---write-midxltmodegt"></a>--write-midx[=&lt;mode&gt;] </dt>
 <dd>
-<p>Escreva um índice de vários pacotes (consulte <a href='{{< relurl "docs/git-multi-pack-index/pt_BR" >}}'>git-multi-pack-index[1]</a>) contendo os pacotes não redundantes.</p>
+<p>Write a multi-pack index (see <a href='{{< relurl "docs/git-multi-pack-index/pt_BR" >}}'>git-multi-pack-index[1]</a>) containing the non-redundant packs. The following modes are available:</p>
+<div class="openblock">
+<div class="content">
+<div class="dlist">
+<dl>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodedefaultcodespan"> <a class="anchor" href="#git-repack-default"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodedefaultcodespan"></a><span class='synopsis'><code>default</code></span> </dt>
+<dd>
+<p>Write a single MIDX covering all packs. This is the
+default when <span class='synopsis'><code>--write-midx</code></span> is given without an
+explicit mode.</p>
+</dd>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodeincrementalcodespan"> <a class="anchor" href="#git-repack-incremental"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodeincrementalcodespan"></a><span class='synopsis'><code>incremental</code></span> </dt>
+<dd>
+<p>Write an incremental MIDX chain instead of a single
+flat MIDX.</p>
+<div class="paragraph">
+<p>Without <span class='synopsis'><code>--geometric</code></span>, a new MIDX layer is appended to the existing chain (or a new chain is started) containing newly written packs and any other required packs not already in the chain. Existing layers are preserved as-is.</p>
+</div>
+<div class="paragraph">
+<p>When combined with <span class='synopsis'><code>--geometric</code></span>, the incremental mode maintains a chain of MIDX layers that is compacted over time using a geometric merging strategy. Each repack creates a new tip layer containing the newly written pack(s). Adjacent layers are then merged whenever the newer layer&#8217;s object count exceeds <span class='synopsis'><code>1/repack.midxSplitFactor</code></span> of the next deeper layer&#8217;s count. Layers that do not meet this condition are retained as-is.</p>
+</div>
+<div class="paragraph">
+<p>The result is that newer (tip) layers tend to contain many small packs with relatively few objects, while older (deeper) layers contain fewer, larger packs covering more objects. Because compaction is driven by the tip of the chain, newer layers are also rewritten more frequently than older ones, which are only touched when enough objects have accumulated to justify merging into them. This keeps the total number of layers logarithmic relative to the total number of objects.</p>
+</div>
+<div class="paragraph">
+<p>Only packs in the tip MIDX layer are considered as candidates for the geometric repack; packs in deeper layers are left untouched. If the tip layer contains fewer packs than <span class='synopsis'><code>repack.midxNewLayerThreshold</code></span>, those packs are excluded from the geometry entirely, and a new layer is created for any new pack(s) without disturbing the existing chain.</p>
+</div>
+</dd>
+</dl>
+</div>
+</div>
+</div>
 </dd>
 <dt class="hdlist1" id="git-repack---name-hash-versionltngt"> <a class="anchor" href="#git-repack---name-hash-versionn"></a> <a class="anchor" href="#git-repack---name-hash-versionltngt"></a>--name-hash-version=&lt;n&gt; </dt>
 <dd>

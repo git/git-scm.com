@@ -1,0 +1,177 @@
+git-receive-pack(1)
+===================
+
+名稱
+--
+git-receive-pack - 接收推送到儲存庫的內容
+
+
+概要
+--
+[verse]
+'git receive-pack' <git-dir>
+
+描述
+--
+由 'git send-pack' 呼叫，並根據遠端點提供的資訊更新儲存庫。
+
+此命令通常不會由終端使用者直接執行。該通訊協定的使用者介面位於「git send-pack」端，此程式對旨在用於向遠端儲存庫推送更新。關於拉取操作，請參閱 linkgit:git-fetch-pack[1]。
+
+該命令允許在遠端建立並快進 sha1 refs（頭/標籤）（嚴格來說，執行 'git-receive-pack' 的是本機端，但對於坐在 send-pack 端的使用者來說，它是在更新遠端）。不明白嗎？）
+
+文件 /howto 目錄中還有其他使用 `update` 和 `post-update` 掛鉤的實際範例。
+
+'git-receive-pack' 遵循 receive.denyNonFastForwards 組態選項，該選項會告訴它，如果引用的更新不是快進的，是否應拒絕更新。
+
+還有許多其他 receive.* 組態選項可用於調整其行為，參見 linkgit:git-config[1]。
+
+選項
+--
+<git-dir>::
+	要同步到的目的儲存庫。
+
+--http-backend-info-refs::
+	由 linkgit:git-http-backend[1] 使用，用於提供 `$GIT_URL/info/refs?service=git-receive-pack` 請求。參見 linkgit:git-upload-pack[1] 中的 `--http-backend-info-refs`。
+
+--skip-connectivity-check::
+	跳過驗證可達物件的傳遞閉包中所有物件存在性的連通性檢查。此選項旨在供伺服器運維者使用，以便在 Git 之外自行實作物件連通性驗證。在伺服器端掌握 Git 使用方式的額外資訊，因而能依賴某些保證來更高效地計算物件連通性（這是 Git 自身無法做到的）時，此選項非常有用。若無可靠的外部機制來確保所有可達物件的連通性即使用此選項，則有損壞儲存庫的風險，因此一般情況下不應使用。
+
+接收前掛鉤
+-----
+在更新任何參照之前，如果 $GIT_DIR/hooks/pre-receive 檔案存在且可執行，則會無引數呼叫一次。掛鉤的標準輸入將為每個要更新的參照一行：
+
+       舊 sha1SP 新 sha1 SP 參照名稱 LF
+
+參照名稱是相對於 $GIT_DIR 的路徑，例如 master 分支的參照名稱是「refs/heads/master」。每個參照名稱前的兩個 sha1 值，分別是該參照在更新前、更新後所指向的物件名稱。對於要建立的參照，sha1-old 為 0\{40}；對於要刪除的參照，sha1-new 為 0\{40}。其他情況下，sha1-old 與 sha1-new 都應是儲存庫中的有效物件。
+
+接受已簽署的推送（參見 linkgit:git-push[1]）時，已簽署的推送憑證會儲存於 blob 中，可透過環境變數 `GIT_PUSH_CERT` 查詢其物件名稱。請參閱 `post-receive` 掛鉤的描述以取得範例。此外，憑證將使用 GPG 進行驗證，驗證結果會透過以下環境變數輸出：
+
+`GIT_PUSH_CERT_SIGNER`::
+	簽署推送證書的金鑰所有者的姓名和電子郵件地址。
+
+`GIT_PUSH_CERT_KEY`::
+	簽署推送證書的 GPG 金鑰 ID。
+
+`GIT_PUSH_CERT_STATUS`::
+	推送證書的 GPG 驗證狀態，使用與 `git log` 系列命令（參見 linkgit:git-log[1]）的 `%G?` 格式相同的助記符。
+
+`GIT_PUSH_CERT_NONCE`::
+	Nonce 字串是該行程要求簽署者包含在推送證書中的內容。若此字串與推送證書中「nonce」標頭所記錄的值不符，則可能表示該證書是有效的，但係從另一個「git push」工作階段中重放而來。
+
+`GIT_PUSH_CERT_NONCE_STATUS`::
+`UNSOLICITED`;;
+	"git push --signed" 傳送了一個 nonce，而我們並沒有要求它傳送。
+`MISSING`;;
+	"git push --signed" 不傳送任何 nonce 頭資訊。
+`BAD`;;
+	"git push --signed" 傳送了一個虛構的 nonce。
+`OK`;;
+	"git push --signed" 傳送了我們要求它傳送的 nonce。
+`SLOP`;;
+	"git push --signed" 傳送的 nonce 與我們現在要求它傳送的內容不同，而是來自先前工作階段。請參見 `GIT_PUSH_CERT_NONCE_SLOP` 環境變數。
+
+`GIT_PUSH_CERT_NONCE_SLOP`::
+	"git push --signed" 傳送的 nonce 與我們要求它現在傳送的 nonce 不同，但來自另一個工作階段，該工作階段的開始時間與目前工作階段相差這麼多的秒數。僅在 `GIT_PUSH_CERT_NONCE_STATUS` 顯示為 `SLOP` 時有意義。另請參閱 linkgit:git-config[1] 中的 `receive.certNonceSlop` 變數。
+
+在更新任何參照名稱和執行任何快進檢查之前，都會呼叫此掛鉤。
+
+如果 `pre-receive` 掛鉤以非零狀態退出，就不會執行任何更新，也不會呼叫 `update`、`post-receive` 和 `post-update` 掛鉤。這可用於在不支援更新時快速中止。
+
+請參閱下文有關隔離環境的說明。
+
+更新掛鉤
+----
+在更新每個參照之前，如果 $GIT_DIR/hooks/update 檔案存在且可執行，則每個參照都會呼叫一次該檔案，其中包含三個引數：
+
+       $GIT_DIR/hooks/update refname sha1-old sha1-new
+
+參照名稱參數是相對於 $GIT_DIR 的路徑；例如 master 分支對應的是「refs/heads/master」。兩個 sha1 引數分別是該參照在更新前、更新後所指向的物件名稱。掛鉤會在更新參照前執行，因此 sha1-old 若不是 0\{40}（表示該參照尚不存在），就應與該參照目前記錄的值相同。
+
+如果掛鉤希望禁止更新指定的參照，則應以非零狀態退出；否則，應以 0 狀態退出。
+
+此掛鉤成功執行（結束狀態為零）並不能保證參照確實會更新，這僅是必要條件。因此，不建議從此掛鉤傳送通知（例如電子郵件）。請考慮改用 post-receive 掛鉤。
+
+post-receive 掛鉤
+---------------
+在所有參照更新（或嘗試更新）完成後，若有任何參照更新成功，且 $GIT_DIR/hooks/post-receive 檔案存在且可執行，則將以無參數方式呼叫一次。該掛鉤的標準輸入將包含每個成功更新參照的一行：
+
+       舊 sha1SP 新 sha1 SP 參照名稱 LF
+
+參照名稱是相對於 $GIT_DIR 的路徑，例如 master 分支的參照名稱是「refs/heads/master」。每個參照名稱前的兩個 sha1 值，分別是該參照在更新前、更新後所指向的物件名稱。對於已建立的參照，sha1-old 為 0\{40}；對於已刪除的參照，sha1-new 為 0\{40}。其他情況下，sha1-old 與 sha1-new 都應是儲存庫中的有效物件。
+
+`GIT_PUSH_CERT*` 環境變數可以在接受簽名推送後進行檢查，就像在 `pre-receive` 掛鉤中一樣。
+
+使用此掛鉤，即可輕鬆產生描述儲存庫更新的郵件。本範例指令稿會針對每個參照發送一封郵件，列出推送到儲存庫的提交，並將具有良好簽名的推送證書記錄至日誌服務中：
+
+----
+#!/bin/sh
+# 傳送提交更新的資訊
+while read oval nval ref
+do
+	if expr "$oval" : '0*$' >/dev/null
+	then
+		echo "Created a new ref, with the following commits:"
+		git rev-list --pretty "$nval"
+	else
+		echo "New commits:"
+		git rev-list --pretty "$nval" "^$oval"
+	fi |
+	mail -s "Changes to ref $ref" commit-list@mydomain
+done
+# 記錄已經簽署的推送證書如果
+if test -n "${GIT_PUSH_CERT-}" && test ${GIT_PUSH_CERT_STATUS} = G
+then
+	(
+		echo expected nonce is ${GIT_PUSH_NONCE}
+		git cat-file blob ${GIT_PUSH_CERT}
+	) | mail -s "push certificate from $GIT_PUSH_CERT_SIGNER" push-log@mydomain
+fi
+exit 0
+----
+
+此掛鉤呼叫的退出碼會被忽略，但若為非零值，則會產生錯誤訊息。
+
+請注意，當此掛鉤執行時，參照名可能尚未具有 sha1-new。若其他使用者在「git-receive-pack」更新參照後、掛鉤評估前修改了該參照，便很容易發生這種情況。建議掛鉤應仰賴 sha1-new，而非參照名的目前值。
+
+更新後掛鉤
+-----
+在所有其他處理之後，如果至少有一個參照被更新，並且 $GIT_DIR/hooks/post-update 檔案存在且可執行，那麼 post-update 就會被呼叫，並顯示已更新的參照清單。這可用於執行任何儲存庫範圍內的清理任務。
+
+此掛鉤呼叫的退出狀態碼將被忽略；此時 'git-receive-pack' 唯一要做的就是自行退出。
+
+例如，如果儲存庫已打包並透過啞傳輸提供服務，則可使用此掛鉤執行 `git update-server-info`。
+
+----
+#!/bin/sh
+exec git update-server-info
+----
+
+proc-receive 掛鉤
+---------------
+linkgit:git-receive-pack[1] 會呼叫這個掛鉤。如果伺服器設定了可接受多個值的組態變數 `receive.procReceiveRefs`，傳給 'receive-pack' 的命令中，凡是參照名稱符合該設定的，就會交由掛鉤執行，而不經由內部的 `execute_commands()` 函式。掛鉤負責更新相應參照，並將結果回報給 'receive-pack'。
+
+receive-report 掛鉤
+-----------------
+'git-receive-pack' 套用完所有參照更新後，會在傳送報告給用戶端前呼叫這個掛鉤。掛鉤從標準輸入接收 pkt-line 格式的完整報告，而它的標準輸出就是最後送給用戶端的報告。因此，掛鉤可以改寫報告中的結果，或完全中止推送。完整的通訊協定說明請參閱 linkgit:githooks[5]。
+
+隔離環境
+----
+
+當 `receive-pack` 接收物件時，它們會被放置到 `$GIT_DIR/objects` 目錄中的暫時「隔離」目錄，只有在 `pre-receive` 掛鉤完成後才會遷移到主物件儲存區。如果在此之前推送失敗，該暫時目錄將被完全刪除。
+
+這有一些使用者可見的效果和注意事項：
+
+  1. 因傳入封包、物件遺失或 `pre-receive` 掛鉤問題而失敗的推送，不會在磁碟上留下任何資料。這通常有助於防止重複失敗的推送佔滿磁碟，但會使除錯更具挑戰性。
+
+  2. 由 `pre-receive` 掛鉤建立的物件都會在隔離區目錄中建立（僅在成功時才會遷移）。
+
+  3. `pre-receive` 掛鉤不得更新任何參照以指向被隔離的物件。存取儲存庫的其他程式將無法看到這些物件（如果預接收掛鉤失敗，這些參照就會損壞）。為了安全起見，任何來自 `pre-receive` 掛鉤的參照更新都會被自動拒絕。
+
+
+另請參見
+----
+linkgit:git-send-pack[1], linkgit:gitnamespaces[7]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

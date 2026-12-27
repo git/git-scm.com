@@ -1,0 +1,126 @@
+git-cherry(1)
+=============
+
+名稱
+--
+git-cherry - 尋找尚未適用於上游的提交內容
+
+概要
+--
+[verse]
+'git cherry' [-v] [<上游儲存庫> [<頭> [<限制>]]]
+
+描述
+--
+檢查 `<head>..<upstream>` 中是否有提交與 `<limit>..<head>` 中的提交等價。
+
+等效測試是基於移除空白字元與行號後的 diff 所進行的。git-cherry 因此會檢測到提交是否透過 linkgit:git-cherry-pick[1]、linkgit:git-am[1] 或 linkgit:git-rebase[1] 被「複製」。
+
+輸出 `<limit>..<head>` 中每個提交的 SHA1，對於在 <upstream> 中有對應的提交，以 `-` 為前綴，對於沒有對應的提交，以 `+` 為前綴。
+
+選項
+--
+-v::
+	在 SHA1 旁邊顯示提交主題。
+
+<上游>::
+	上游分支，用於搜尋等同提交。預設為 HEAD 的上游分支。
+
+<head>::
+	工作分支；預設為 HEAD。
+
+<上限>::
+	不要報告達到（含）極限的提交。
+
+範例
+--
+
+修補檔工作流程
+~~~~~~~
+
+git-cherry 常用於基於修補檔的工作流程（見 linkgit:gitworkflows[7]），以確定一系列修補檔是否已被上游維護者應用。在這樣的工作流程中，您可能會建立併發送一個類似這樣的主題分支：
+
+------------
+$ git checkout -b topic origin/master
+# 工作，並建立一些提交
+$ git format-patch origin/master
+$ git send-email ... 00*
+------------
+
+稍後，您可以在 `topic` 上執行以下指令，以確認您的修改是否已套用：
+
+------------
+$ git fetch  # 更新您的 origin/master
+$ git cherry -v
+------------
+
+具體範例
+~~~~
+
+如果話題由三個提交組成，而維護者應用了其中的兩個提交，情況可能是這樣的：
+
+------------
+$ git log --graph --oneline --decorate --boundary origin/master...topic
+* 7654321 (origin/master) 上游尖端提交
+[... 摘錄其他一些提交 ...]
+* cccc111 選取 C 的提交
+* aaaa111 選取 A 的提交
+[... 摘錄更多發生的事情 ...]
+| * cccc000 (topic) 提交 C
+| * bbbb000 提交 B
+| * aaaa000 提交 A
+|/
+o 1234567 分支點
+------------
+
+在此情況下，git-cherry 會顯示簡明的摘要，說明尚未套用的內容：
+
+------------
+$ git cherry origin/master topic
+- cccc000... commit C
++ bbbb000... commit B
+- aaaa000... commit A
+------------
+
+在此，我們看到當將 `topic` 分支重定基底至 `origin/master` 時，可以從 `topic` 分支中移除 A 和 C（標記為 `-`），而 B（標記為 `+`）則必須保留，以便將其推送到 `origin/master` 上進行應用。
+
+
+使用限制
+~~~~
+
+可選的 `<limit>` 在您的主題基於尚未匯入上游的作業時非常有用。在前述範例的基礎上加以擴充，內容可能如下所示：
+
+------------
+$ git log --graph --oneline --decorate --boundary origin/master...topic
+* 7654321 (origin/master) upstream tip commit
+[... 摘錄其他一些提交 ...]
+* cccc111 cherry-pick of C
+* aaaa111 cherry-pick of A
+[... 摘錄更多發生的事情 ...]
+| * cccc000 (topic) commit C
+| * bbbb000 commit B
+| * aaaa000 commit A
+| * 0000fff (base) unpublished stuff F
+[... snip ...]
+| * 0000aaa unpublished stuff A
+|/
+o 1234567 merge-base between upstream and topic
+------------
+
+透過指定 `base` 作為限制，您可以避免列出 `base` 和 `topic` 之間的提交：
+
+------------
+$ git cherry origin/master topic base
+- cccc000... commit C
++ bbbb000... commit B
+- aaaa000... commit A
+------------
+
+
+另請參見
+----
+linkgit:git-patch-id[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

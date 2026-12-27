@@ -40,9 +40,10 @@ headings:
 <h2 id="_synopsis"><a class="anchor" href="#_synopsis"></a>SYNOPSIS</h2>
 <div class="sectionbody">
 <div class="verseblock">
-<pre class="content"><em>git repack</em> [-a] [-A] [-d] [-f] [-F] [-l] [-n] [-q] [-b] [-m]
+<pre class="content">git repack [-a] [-A] [-d] [-f] [-F] [-l] [-n] [-q] [-b] [-m]
 	[--window=&lt;n&gt;] [--depth=&lt;n&gt;] [--threads=&lt;n&gt;] [--keep-pack=&lt;nom-de-pack&gt;]
-	[--write-midx] [--name-hash-version=&lt;n&gt;] [--path-walk]</pre>
+	[--write-midx[=&lt;mode&gt;]] [--name-hash-version=&lt;n&gt;] [--path-walk]
+	[--filter=&lt;spécificateur-de-filtre&gt;] [--drop-filtered [--dry-run]]</pre>
 </div>
 </div>
 </div>
@@ -152,6 +153,23 @@ headings:
 <dd>
 <p>Écrire le paquet contenant des objets filtrés vers le répertoire <em><span class="hover-term" data-term="répertoire">&lt;répertoire&gt;</span></em>. Seulement utile avec <span class='synopsis'><code>--filter</code></span>. Ceci peut être utilisé pour mettre le paquet dans un répertoire d&#8217;objets séparé qui est accessible par le mécanisme alternatif de Git. <strong>ATTENTION :</strong> Si le fichier paquet contenant les objets filtrés n&#8217;est pas accessible, le dépôt peut se corrompre car il pourrait ne pas être possible d&#8217;accéder aux objets dans ce fichier. Voir les sections <span class='synopsis'><code>objects</code></span> et <span class='synopsis'><code>objects/info/alternates</code></span> de <a href='{{< relurl "docs/gitrepository-layout/fr" >}}'>gitrepository-layout[5]</a>.</p>
 </dd>
+<dt class="hdlist1" id="git-repack---drop-filtered"> <a class="anchor" href="#git-repack---drop-filtered"></a>--drop-filtered </dt>
+<dd>
+<p>Supprimer les objets locaux correspondant au filtre <span class='synopsis'><code>--filter</code></span> au lieu de les conserver dans un fichier pack séparé, afin de récupérer l’espace disque qu’ils occupent. Cette option est destinée aux clones partiels, où les objets filtrés sont des objets promis, récupérables depuis le promisor remote et téléchargés à la demande lorsqu’ils sont nécessaires.</p>
+<div class="paragraph">
+<p>Pour l’instant, seuls les gros blobs sont pris en charge ; <span class='synopsis'><code>--filter=blob:limit=</code><em>&lt;n&gt;</em></span> est donc le seul filtre accepté. Comme les objets supprimés doivent pouvoir être récupérés, cette option nécessite la configuration d’un promisor remote et refuse sinon de s’exécuter.</p>
+</div>
+<div class="paragraph">
+<p>Cette option nécessite <span class='synopsis'><code>-a</code></span> et implique <span class='synopsis'><code>-d</code></span> : les objets sont supprimés en reconstruisant le pack promisor sans eux, puis en supprimant les anciens packs devenus redondants. Ces packs doivent donc être effacés pour que l’espace soit réellement récupéré. Cette option est incompatible avec <span class='synopsis'><code>--filter-to</code></span> et l’écriture de bitmaps (<span class='synopsis'><code>-b</code></span>/<span class='synopsis'><code>--write-bitmap-index</code></span>), car le filtrage rompt la fermeture en un seul pack requise par les bitmaps. Tout réglage d’écriture de bitmap provenant de la configuration est temporairement désactivé sans avertissement.</p>
+</div>
+<div class="paragraph">
+<p>Par précaution, comme les objets supprimés restent récupérables par fetch différé, <span class='synopsis'><code>--drop-filtered</code></span> refuse de s’exécuter lorsqu’une autre opération (merge, rebase, am, cherry-pick, revert ou bisect) est en cours, afin d’éviter un accès réseau inattendu en plein milieu de l’opération. Il refuse aussi de supprimer les blobs référencés par l’index courant, car ils ne seraient récupérés à la demande qu’à la prochaine commande inspectant l’arbre de travail. Ces vérifications sont ignorées dans les dépôts nus, qui n’ont ni arbre de travail ni index.</p>
+</div>
+</dd>
+<dt class="hdlist1" id="git-repack---dry-run"> <a class="anchor" href="#git-repack---dry-run"></a>--dry-run </dt>
+<dd>
+<p>Utile uniquement avec <span class='synopsis'><code>--drop-filtered</code></span>. Affiche les objets qui seraient supprimés, à raison d’un identifiant d’objet par ligne, sans reconstruire de pack ni rien supprimer.</p>
+</dd>
 <dt class="hdlist1" id="git-repack--b"> <a class="anchor" href="#git-repack--b"></a>-b </dt>
 <dt class="hdlist1" id="git-repack---write-bitmap-index"> <a class="anchor" href="#git-repack---write-bitmap-index"></a>--write-bitmap-index </dt>
 <dd>
@@ -197,9 +215,40 @@ headings:
 </div>
 </dd>
 <dt class="hdlist1" id="git-repack--m"> <a class="anchor" href="#git-repack--m"></a>-m </dt>
-<dt class="hdlist1" id="git-repack---write-midx"> <a class="anchor" href="#git-repack---write-midx"></a>--write-midx </dt>
+<dt class="hdlist1" id="git-repack---write-midxltmodegt"> <a class="anchor" href="#git-repack---write-midxmode"></a> <a class="anchor" href="#git-repack---write-midxltmodegt"></a>--write-midx[=&lt;mode&gt;] </dt>
 <dd>
-<p>Écrire un index multi-paquet (voir <a href='{{< relurl "docs/git-multi-pack-index/fr" >}}'>git-multi-pack-index[1]</a>) contenant les paquets non redondants.</p>
+<p>Écrire un index multi-pack (voir <a href='{{< relurl "docs/git-multi-pack-index/fr" >}}'>git-multi-pack-index[1]</a>) contenant les packs non redondants. Les modes suivants sont disponibles :</p>
+<div class="openblock">
+<div class="content">
+<div class="dlist">
+<dl>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodedefaultcodespan"> <a class="anchor" href="#git-repack-default"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodedefaultcodespan"></a><span class='synopsis'><code>default</code></span> </dt>
+<dd>
+<p>Écrire un MIDX unique couvrant tous les packs. C’est le
+mode par défaut lorsque <span class='synopsis'><code>--write-midx</code></span> est indiqué sans
+mode explicite.</p>
+</dd>
+<dt class="hdlist1" id="git-repack-spanclasssynopsiscodeincrementalcodespan"> <a class="anchor" href="#git-repack-incremental"></a> <a class="anchor" href="#git-repack-spanclasssynopsiscodeincrementalcodespan"></a><span class='synopsis'><code>incremental</code></span> </dt>
+<dd>
+<p>Écrire une chaîne MIDX incrémentale plutôt qu’un MIDX
+unique et plat.</p>
+<div class="paragraph">
+<p>Sans <span class='synopsis'><code>--geometric</code></span>, une nouvelle couche MIDX est ajoutée à la chaîne existante (ou une nouvelle chaîne est créée). Elle contient les packs nouvellement écrits ainsi que les autres packs nécessaires qui ne figurent pas déjà dans la chaîne. Les couches existantes sont conservées telles quelles.</p>
+</div>
+<div class="paragraph">
+<p>Combiné à <span class='synopsis'><code>--geometric</code></span>, le mode incrémental maintient une chaîne de couches MIDX compactée au fil du temps selon une stratégie de fusion géométrique. Chaque réempaquetage crée une nouvelle couche de tête contenant les packs nouvellement écrits. Les couches adjacentes sont fusionnées lorsque le nombre d’objets de la couche la plus récente dépasse <span class='synopsis'><code>1/repack.midxSplitFactor</code></span> du nombre d’objets de la couche suivante. Les couches qui ne remplissent pas cette condition sont conservées telles quelles.</p>
+</div>
+<div class="paragraph">
+<p>Ainsi, les couches récentes (en tête) tendent à contenir de nombreux petits packs avec relativement peu d’objets, tandis que les couches plus anciennes (plus profondes) contiennent moins de packs, plus volumineux et couvrant davantage d’objets. La compaction étant pilotée par la tête de la chaîne, les couches récentes sont réécrites plus fréquemment ; les anciennes ne sont modifiées que lorsque suffisamment d’objets se sont accumulés pour justifier leur fusion. Le nombre total de couches reste ainsi logarithmique par rapport au nombre total d’objets.</p>
+</div>
+<div class="paragraph">
+<p>Seuls les packs de la couche MIDX de tête peuvent être candidats au réempaquetage géométrique ; les packs des couches plus profondes ne sont pas modifiés. Si la couche de tête contient moins de packs que <span class='synopsis'><code>repack.midxNewLayerThreshold</code></span>, ces packs sont entièrement exclus du réempaquetage géométrique et une nouvelle couche est créée pour les éventuels nouveaux packs, sans modifier la chaîne existante.</p>
+</div>
+</dd>
+</dl>
+</div>
+</div>
+</div>
 </dd>
 <dt class="hdlist1" id="git-repack---name-hash-versionltngt"> <a class="anchor" href="#git-repack---name-hash-versionn"></a> <a class="anchor" href="#git-repack---name-hash-versionltngt"></a>--name-hash-version=&lt;n&gt; </dt>
 <dd>

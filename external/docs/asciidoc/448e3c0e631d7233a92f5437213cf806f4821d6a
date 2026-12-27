@@ -1,0 +1,280 @@
+git-cvsserver(1)
+================
+
+名稱
+--
+git-cvsserver - Git 的 CVS 伺服器模擬器
+
+概要
+--
+
+SSH:
+
+[verse]
+export CVS_SERVER="git cvsserver"
+'cvs' -d :ext:user@server/path/repo.git co <HEAD 名稱>
+
+pserver (/etc/inetd.conf):
+
+[verse]
+cvspserver tcp 串流伺服器，無需值守，由 nobody 執行 /usr/bin/git-cvsserver，以 git-cvsserver 作為 pserver。
+
+用法：
+
+[verse]
+'git-cvsserver' [<多個選項>] [pserver|server] [<目錄> ...]
+
+描述
+--
+
+該程式是 Git 的 CVS 模擬層。
+
+它的功能性很強。然而，並非所有方法都能實作，而對於那些已實作的方法，並非所有開關都能實作。
+
+測試使用 CLI CVS 用戶端和 Eclipse CVS 外掛程式進行。大多數功能在這兩個用戶端上都能正常執行。
+
+選項
+--
+
+所有這些選項顯然只有在伺服器端執行時才有意義。這些選項的實作儘可能與 linkgit:git-daemon[1] 選項相似。
+
+--base-path <路徑>::
+在請求的 CVSROOT 前加上「路徑」
+
+--strict-paths::
+不允許遞迴到子目錄中
+
+--export-all::
+不要在設定中檢查 `gitcvs.enabled`。如果要使用此選項，還必須指定允許使用的目錄清單（見下文）。
+
+-V::
+--version::
+印出版本資訊並退出
+
+-h::
+-H::
+--help::
+印出使用資訊並退出
+
+<目錄>::
+其餘引數提供了一個目錄清單。如果沒有給出目錄，則允許所有目錄。除非指定了 `--export-all`，否則這些目錄中的儲存庫仍需要使用 `gitcvs.enabled` 組態選項。
+
+侷限
+--
+
+CVS 用戶端不能標籤、分支或執行 Git 合併。
+
+'git-cvsserver' 將 Git 分支對應到 CVS 模組。這與大多數 CVS 使用者的預期大相逕庭，因為在 CVS 中，模組通常代表一個或多個目錄。
+
+安裝
+--
+
+1. 如果要透過 pserver 提供 CVS 存取，請在 /etc/inetd.conf 中新增一行，如
++
+--
+------
+   cvspserver stream tcp nowait nobody git-cvsserver pserver
+
+------
+注意：有些 inetd 伺服器允許您獨立於 argv[0] 的值（即程式假定執行的名稱）指定執行檔的名稱。此時，/etc/inetd.conf 中的正確行應如下所示
+
+------
+   cvspserver stream tcp nowait nobody /usr/bin/git-cvsserver git-cvsserver pserver
+
+------
+
+預設下，pserver 僅提供匿名存取。若要提交，您必須建立 pserver 帳號；只需在您希望 cvsserver 允許寫入的儲存庫組態檔中新增 gitcvs.authdb 設定即可，例如：
+
+------
+
+   [gitcvs]
+	authdb = /etc/cvsserver/passwd
+
+------
+這些檔案的格式為「使用者名稱」，接著是加密密碼，例如：
+
+------
+   myuser:sqkNi8zPf01HI
+   myuser:$1$9K7FzU28$VfF6EoPYCJEYcVQwATgOP/
+   myuser:$5$.NqmNH1vwfzGpV8B$znZIcumu1tNLATgV2l6e1/mY8RzhUDHMOaVOeL1cxV3
+------
+您可以使用隨 Apache 附帶的 'htpasswd' 工具來建立這些檔案，但僅能使用 -d 選項（如果您的系統支援 -B）。
+
+最好使用您平台中管理密碼雜湊建立的特定系統工具（例如 Linux 中的 mkpasswd、OpenBSD 中的 encrypt 或 NetBSD 中的 pwhash），並將其貼上到正確的位置。
+
+然後透過 pserver 方法提供密碼，例如：
+
+------
+   cvs -d:pserver:someuser:somepassword@server:/path/repo.git co <HEAD 名>
+------
+
+SSH 存取無需特殊設定，只需在 PATH 中安裝 Git 工具即可。如果用戶端不接受 CVS_SERVER 環境變數，可以將 'git-cvsserver' 更名為 `cvs`。
+
+注意：較新的 CVS 版本（>= 1.12.11）也支援直接在 CVSROOT 中指定 CVS_SERVER，如
+
+------
+   cvs -d ":ext;CVS_SERVER=git cvsserver:user@server/path/repo.git" co <HEAD 名稱>
+------
+
+這有個好處，即它會儲存在您的「CVS/Root」檔案中，您不必擔心總要設定正確的環境變數。受限於「git-shell」的 SSH 使用者不需要（也不應該）用 CVS_SERVER 覆蓋預設值，因為「git-shell」會將 `cvs` 理解為「git-cvsserver」，並假設另一端執行的是真正的「cvs」。
+--
+2. 對於希望從 CVS 存取的每個儲存庫，都需要在儲存庫中編輯設定並新增以下部分。
++
+--
+------
+   [gitcvs]
+        enabled=1
+        # 可選項，用於除錯
+	logFile=/path/to/logfile
+
+------
+注意：必須確保所有將要呼叫 'git-cvsserver' 的使用者，都擁有日誌檔案與資料庫的寫入權限（參見 <<dbbackend,資料庫後臺>>）。若要以 SSH 提供寫入權限，使用者當然也必須擁有 Git 儲存庫本身的寫入權限。
+
+您還需要確保每個儲存庫都是 "裸儲存庫"（沒有 Git 索引檔案），這樣 `cvs commit` 才能工作。參見 linkgit:gitcvs-migration[7]。
+
+[[configaccessmethod]]
+所有組態變數都可以針對特定的存取方法進行過載。有效的方法名稱是 "ext"（用於 SSH 存取）和 "pserver"。下面的設定示例將禁止 pserver 存取，但仍允許通過 SSH 存取。
+
+------
+   [gitcvs]
+        enabled=0
+
+   [gitcvs "ext"]
+        enabled=1
+------
+--
+3. 如果您沒有在簽出命令中直接指定 CVSROOT/CVS_SERVER，而是將其自動儲存在 'CVS/Root' 檔案中，那麼您就需要在環境中明確設定它們。 CVSROOT 應按常規設定，但目錄應指向相應的 Git 儲存庫。如上所述，對於不受限於 'git-shell' 的 SSH 用戶端，CVS_SERVER 應設為 'git-cvsserver'。
++
+--
+------
+   export CVSROOT=:ext:user@server:/var/git/project.git
+   export CVS_SERVER="git cvsserver"
+------
+--
+4. 對於會進行提交的 SSH 用戶端，請確保其伺服器端的 .ssh/environment 檔案（或 .bashrc 等，根據其特定的 shell）匯出了適當的 GIT_AUTHOR_NAME、GIT_AUTHOR_EMAIL、GIT_COMMITTER_NAME 和 GIT_COMMITTER_EMAIL 值。對於登入 shell 為 bash 的 SSH 用戶端，.bashrc 可能是一個合理的替代方案。
+
+5. 客戶現在應該可以簽出專案了。使用 CVS「模組」名稱來指明您要簽出的 Git「主幹」。這也會設定新簽出目錄的名稱，除非您用 `-d <目錄名稱>` 另作說明。例如，這將簽出「master」分支到 `project-master` 目錄：
++
+------
+   cvs co -d project-master master
+------
+
+[[dbbackend]]
+資料庫後端
+-----
+
+'git-cvsserver' 為每個 Git 頭（即 CVS 模組）使用一個資料庫來儲存有關儲存庫的資訊，以保持一致的 CVS 版本號。每次提交後都需要更新（即寫入）資料庫。
+
+如果直接使用 `git`（而不是使用 'git-cvsserver'）提交，則更新需要在下一次使用 'git-cvsserver' 存取儲存庫時進行，與存取方式和請求的操作無關。
+
+這就意味著，即使只提供讀取存取權限（例如使用 pserver 方法），'git-cvsserver' 也必須擁有對資料庫的寫入存取權限，才能可靠地工作（否則就需要確保在執行 'git-cvsserver' 的任何時候資料庫都是最新的）。
+
+預設情況下，它使用 Git 目錄中的 SQLite 資料庫，名為 `gitcvs.<模組名>.sqlite`。請注意，SQLite 後端在寫入時會在與資料庫檔案相同的目錄下建立暫存檔，因此只授予使用 'git-cvsserver' 的使用者對資料庫檔案的寫入權限，而不授予他們對目錄的寫入權限可能是不夠的。
+
+追蹤的分支發生變化後，資料庫無法以一致的形式可靠地重新產生。例如對於合併的分支，'git-cvsserver' 只能追蹤一個開發分支，而在 'git merge' 之後，增量更新的資料庫可能會與從頭開始產生的資料庫追蹤不同的分支，從而導致 CVS 版本號不一致。如果在合併前增量執行，`git-cvsserver` 無法知道自己會選擇哪個分支。因此，如果您必須全部或部分（從舊備份）重新產生資料庫，您就應該對已經存在的 CVS 沙箱有所懷疑。
+
+您可以使用以下組態變數設定資料庫後臺：
+
+設定資料庫後臺
+~~~~~~~
+
+'git-cvsserver' 使用 Perl DBI 模組。如果要更改這些變數，請閱讀其文件，尤其是有關 `DBI->connect()` 的文件。
+
+gitcvs.dbName::
+	資料庫名稱。具體含義取決於所選的資料庫驅動程式，對於 SQLite，這是一個檔名。支援變數替換（見下文）。不得包含分號 (`;`)。預設：'%Ggitcvs.%m.sqlite'
+
+gitcvs.dbDriver::
+	使用的 DBI 驅動程式。cvsserver 已使用 'DBD::SQLite' 進行了測試，據報告可使用 'DBD::Pg'，但*不*能使用 'DBD::mysql'。請將其視為試驗性功能。不得包含冒號 (`:`)。預設：'SQLite'
+
+gitcvs.dbuser::
+	資料庫使用者。只有在設定 `dbDriver` 時才有用，因為 SQLite 沒有資料庫使用者的概念。支援變數替換（見下文）。
+
+gitcvs.dbPass::
+	資料庫密碼。只有在設定 `dbDriver` 時才有用，因為 SQLite 沒有資料庫密碼的概念。
+
+gitcvs.dbTableNamePrefix::
+	資料庫表名前綴。支援變數替換（見下文）。任何非字母字元都將用下劃線代替。
+
+所有變數也可按存取方法設定，請參閱<<configaccessmethod,上文>>。
+
+變數替換
+^^^^
+在 `dbDriver` 和 `dbUser` 中，可以使用以下變數：
+
+%G::
+	Git 目錄名稱
+%g::
+	Git 目錄名稱，其中除字母數字、`.` 和 `-` 之外的所有字元均替換為 `_`（若需要，這將使該目錄名稱在檔名中更易使用）
+%m::
+	CVS 模組/Git 頭名稱
+%a::
+	存取方法（"ext" 或 "pserver" 之一）
+%u::
+	執行 'git-cvsserver' 的使用者名稱。如果無法確定使用者名稱，則使用數字 uid。
+
+環境
+--
+
+在某些情況下，這些變數省去了命令列選項，從而可以透過 git-shell 更方便地限制使用。
+
+GIT_CVSSERVER_BASE_PATH::
+	該變數取代 --base-path 的引數。
+
+GIT_CVSSERVER_ROOT::
+	此變數指定單一目錄，取代 `<目錄>...` 引數清單。除非指定 `--export-all`，否則儲存庫仍須設定 `gitcvs.enabled` 組態選項。
+
+設定這些環境變數後，可能無法使用相應的命令列引數。
+
+ECLIPSE CVS 用戶端說明
+-----------------
+
+使用 Eclipse CVS 用戶端進行簽出：
+
+1. 選擇 "建立新專案 -> 從 CVS 簽出"
+2. 建立新位置。有關如何選擇正確通訊協定的詳細資訊，請參閱下面的說明。
+3. 瀏覽可用的 "模組"。它將為您提供一份軟體源中的模組頭清單。在這裡，您無法瀏覽模組樹。只能瀏覽頭部。
+4. 在詢問要簽出哪個分支或標籤時，請選取 `HEAD`。取消勾選「啟動提交精靈」，以避免提交 `.project` 檔案。
+
+協定說明：若使用透過 pserver 的匿名存取，僅需選擇該協定即可。使用 SSH 存取的使用者應選擇「ext」協定，並在「偏好設定」>「團隊」>「CVS」>「外部連線」窗格中設定「ext」存取。將 CVS_SERVER 設為「`git cvsserver`」。請注意，使用「ext」時密碼支援不佳，因此務必設定 SSH 金鑰。
+
+或者，您也可以使用 Eclipse 提供的非標準 extssh 通訊協定。在此情況下，CVS_SERVER 會被忽略，您必須將伺服器上的 cvs 工具替換為 'git-cvsserver'，或修改您的 `.bashrc`，使得呼叫 'cvs' 時實際上會執行 'git-cvsserver'。
+
+已知可正常運作的客戶
+----------
+
+- Debian 上的 CVS 1.12.9
+- CVS 1.11.17 於 MacOSX（來自 Fink 套件）
+- MacOSX 上的 Eclipse 3.0、3.1.2（參見 Eclipse CVS 用戶端說明）
+- TortoiseCVS
+
+支援的作業
+-----
+
+支援正常使用所需的所有操作，包括簽出、差異、狀態、更新、日誌、新增、刪除、提交。
+
+大部分接受 CVS 標籤或修訂編號的命令引數（通常為 -r）皆可使用，也接受 Git 參照規格，如標籤、分支或提交 ID。但對非預設分支，CVS 修訂編號的模擬並不完整，cvs log 也完全不會顯示標籤或分支。（非主分支的修訂編號外觀看似 CVS 修訂編號，實際上直接編入了 Git 提交 ID，並非自分岔點以來的修訂次數。）
+
+請注意，有兩種方式可以簽出特定分支。正如本頁其他處所述，cvs checkout 的「模組」參數會被解釋為分支名稱，並成為主分支。即使使用 cvs update -r 將另一個分支暫時置為 sticky，它仍是指定沙盒的主分支。或者，-r 引數也可以指示實際簽出的其他分支，即使模組仍是「主」分支。權衡（目前的實作方式）：每個新的「模組」都會在磁碟上建立一個新的資料庫，其中包含該模組的歷史記錄；在資料庫建立後，針對該主分支的操作速度較快。或者，-r 不會佔用任何額外的磁碟空間，但在許多操作（如 cvs update）上可能會顯著變慢。
+
+如果要引用不符合 CVS 允許字元的 git refspec，您有兩種選擇。首先，直接將 git refspec 提供給對應的 CVS -r 引數可能行得通；某些 CVS 用戶端似乎不會對引數進行太多健全性檢查。其次，如果那樣行不通，您可以使用一種特殊的字元跳脫機制，該機制僅使用 CVS 標籤中有效的字元。由 4 或 5 個字元組成的序列（下劃線 (`_`)、破折號 (`-`)、一個或兩個字元，以及破折號 (`-`)）可根據一個或兩個字母編碼各種字元：`s` 代表斜線 (`/`)，`p` 代表句號 (`.`)，`u` 代表下劃線 (`_`)，或兩個十六進位數字代表任何位元組值（通常是 ASCII 數字，或可能是 UTF-8 編碼字元的一部分）。
+
+不支援傳統的監控操作（編輯、監視和相關）。現階段不支援匯出和標籤（標籤和分支）。
+
+CRLF 行尾轉換
+~~~~~~~~~
+
+預設情況下，伺服器會將所有檔案的 `-k` 模式留空，這將導致 CVS 用戶端將這些檔案視為文字檔，並在某些平台上進行行尾轉換。
+
+透過設定 `gitcvs.usecrlfattr` 組態變數，可以讓伺服器使用行尾轉換屬性來設定檔案的 `-k` 模式。有關行尾轉換的如需詳細資訊，請參閱 linkgit:gitattributes[5]。
+
+另外，如果未啟用 `gitcvs.usecrlfattr` 設定，或屬性不允許針對特定檔名進行自動偵測，則伺服器將使用 `gitcvs.allBinary` 設定作為預設值。若 `gitcvs.allBinary` 已設定，則未另行指定的檔案將預設為 '-kb' 模式；否則，`-k` 模式將留空。但若將 `gitcvs.allBinary` 設為 "guess"，則會根據檔案內容自動猜測正確的 `-k` 模式。
+
+為了與 'cvs' 保持一致，最好將 `gitcvs.usecrlfattr` 設為 true，將 `gitcvs.allBinary` 設為 "guess"，從而覆蓋預設值。
+
+相依套件
+----
+'git-cvsserver' 取決於 DBD::SQLite。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

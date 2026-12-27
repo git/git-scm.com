@@ -1,0 +1,95 @@
+git-index-pack(1)
+=================
+
+名稱
+--
+git-index-pack - 為現有打包存檔建立打包索引檔案
+
+
+概要
+--
+[verse]
+'git index-pack' [-v] [-o <索引檔案>] [--[no-]rev-index] <封裝檔>
+'git index-pack' --stdin [--fix-thin] [--keep] [-v] [-o <索引檔案>]
+		  [--[no-]rev-index] [<封裝檔>]
+
+
+描述
+--
+從指定檔案讀取打包封存檔（.pack），為其建立打包索引檔案（.idx），並可選地為指定的打包封存檔寫入反向索引（.rev）。打包封存檔連同打包索引檔案，隨後可置於 Git 儲存庫的 objects/pack/ 目錄中。
+
+
+選項
+--
+-v::
+	對正在發生的事情要言之有物，包括進度狀態。
+
+-o <index-file>::
+	將產生的封包索引寫入指定的檔案。若未指定此選項，封包索引檔案的名稱將由壓縮檔案的名稱衍生，僅將 .pack 替換為 .idx（若壓縮檔案的名稱不以 .pack 結尾，程式將失敗）。
+
+--rev-index::
+--no-rev-index::
+	當提供這個旗標時，產生一個與給定包對應的反向索引（一個 `.rev` 檔案）。如果給了 `--verify`，確保現有的反向索引是正確的。優先於 `pack.writeReverseIndex`。
+
+--stdin::
+	當提供此旗標時，封包將從標準輸入讀取，然後將複本寫入 <pack-file>。若未指定 <pack-file>，封包將寫入目前 Git 儲存庫的 objects/pack/ 目錄，預設名稱則由封包內容決定。若未指定 <pack-file>，建議使用 --keep 以防止本程序與 'git repack' 之間發生競爭狀態。
+
+--fix-thin::
+	修正由 `git pack-objects --thin` 產生的「輕量」包（詳細資訊請參見 linkgit:git-pack-objects[1]），做法是將被轉為增量式物件所依據的排除物件加入包中。此選項僅在與 --stdin 搭配使用時才有意義。
+
+--keep::
+	在將索引移至其最終目的地之前，請為相關的封裝檔建立一個空的 .keep 檔案。此選項通常與 --stdin 搭配使用，以防止同時進行的「git repack」行程在參照更新以使用封裝檔中所含的物件之前，刪除新建立的封裝檔與索引。
+
+--keep=<訊息>::
+	如同 --keep，在將索引移至最終目的地之前，先建立一個 .keep 檔案。然而，與其建立一個空檔案，不如在 .keep 檔案中放入「<msg>」後接一個 LF。稍後可以在所有 .keep 檔案中搜尋「<msg>」訊息，以找出任何已失去作用的檔案。
+
+--index-version=<版本>[,<偏移量>]::
+	此選項僅供測試套件使用。它允許為產生的封包索引強制選擇版本，並對位於給定偏移量以上的物件強制選擇 64 位索引項目。
+
+--strict[=<msg-id>=<severity>...]::
+若封包包含損壞的物件或連結，則終止。可選的逗號分隔清單 `<msg-id>=<severity>` 可用於調整某些可能問題的嚴重程度，例如 `--strict="missingEmail=ignore,badTagName=error"`。有關 `<msg-id>` 與 `<severity>` 的可能值，請參閱 linkgit:git-fsck[1] 中的 `fsck.<msg-id>` 組態選項。
+
+--progress-title::
+	僅供內部使用。
++
+設定進度條的標題。標題預設為 "Receiving objects"，當指定 `--stdin` 時為 "Indexing objects"。
+
+--check-self-contained-and-connected::
+	如果封包中包含無法連結的連結則死亡。僅供內部使用。
+
+--fsck-objects[=<msg-id>=<severity>...]::
+	如果封包中包含破損的物件行程會死亡，與 `--strict` 選項不同的是，不會因為斷掉的連結而阻塞。如果封包包含一個指向不存在的 .gitmodules blob 的樹，則在進入封包 /idx 檔名的雜湊值之後印出該 blob 的雜湊值（供呼叫者檢查）（見 「注意事項」）。
++
+可選的逗號分隔清單"<msg-id>=<severity>"可用於改變某些可能問題的嚴重程度，例如 `--fsck-objects="missingEmail=ignore,badTagName=ignore"`。關於 `<msg-id>` 和 `<severity>` 的可能值，請參閱 linkgit:git-fsck[1] 中的 `fsck.<msg-id>` 組態選項。
+
+--threads=<n>::
+	指定解析 deltas 時產生的執行緒數量。這要求 index-pack 在編譯時使用 pthreads，否則這個選項會被忽略併發出警告。這是為了減少多處理器機器上的打包時間。然而，delta 搜尋視窗所需的記憶體量要乘以執行緒的數量。指定為 0 將導致 Git 自動檢測 CPU 的數量並使用最多 3 個執行緒。
+
+--max-input-size=<size>::
+	如果封包大於 <size>，則死亡。
+
+--object-format=<雜湊演算法>::
+	為封包指定指定的物件格式（雜湊演算法）。有效值為 'sha1' 和（如果啟用）'sha256'。預設值是目前儲存庫的演算法（由 `extensions.objectFormat` 設定），如果沒有設定值或在儲存庫之外，則為 'sha1'。
++
+該選項不能與 --stdin 選項一起使用。
++
+注：目前，SHA-256 儲存庫與 SHA-1 儲存庫之間不能相互操作。
+
+過去，我們曾警告說，當我們引入此類互操作性功能時，SHA-256 儲存庫以後可能需要進行向後不相容的更改。如今，我們只期待相容的更改。此外，如果事實證明有必要進行此類修改，可以預期的是，用現在的 Git 建立的 SHA-256 儲存庫將可用於未來版本的 Git，而不會丟失資料。
+[]
+
+--promisor[=<message>]::
+	在提交 pack-index 之前，為這個 pack 建立一個 .promisor 檔案。在使用 --fix-thin 選項寫入 promisor pack 時特別有幫助，因為 pack 的名稱在 pack 完全寫入之前尚未確定。如果提供了 `<message>`，則該內容將被寫入 .promisor 檔案以供日後參考。有關更多資訊，請參見 link:/docs/partial-clone/zh_HANT[partial clone]。
++
+此外，如果給定 pack 中的物件參照了（儲存庫中的）非 promisor 物件，會將這些非 promisor 物件重新打包到一個 promisor pack 中。這樣可以避免儲存庫中出現「可透過 promisor 物件存取到非 promisor 物件」的情況。
++
+要求不指定 <pack-file>。
+
+註解
+--
+
+索引建立完成後，會將寫入 pack/idx 檔名的雜湊值輸出到標準輸出。若同時使用了 --stdin 選項，則會以「pack\t」或「keep\t」作為前綴（若成功建立新的 .keep 檔案）。這可用來移除作為鎖的 .keep 檔案，以避免與前述的 'git repack' 產生競態條件。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

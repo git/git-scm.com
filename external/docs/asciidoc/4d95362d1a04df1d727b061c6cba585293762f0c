@@ -1,0 +1,419 @@
+git-interpret-trailers(1)
+=========================
+
+NOM
+---
+git-interpret-trailers - Ajouter ou analyser des métadonnées dans les messages de commit
+
+SYNOPSIS
+--------
+[synopsis]
+git interpret-trailers [--in-place] [--trim-empty]
+			[(--trailer (<clé>|<alias-de-clé>)[(=|:)<valeur>])...]
+			[--parse] [<fichier>...]
+
+DESCRIPTION
+-----------
+Ajouter ou analyser des métadonnées de trailer à la fin de la partie libre d’un message de commit ou de tout autre texte.
+
+Un _trailer_ est, sous sa forme la plus simple, une paire clé-valeur séparée par deux-points. La _clé_ est composée de caractères alphanumériques ASCII et de tirets (`-`). Un _bloc de trailers_ contient une ou plusieurs lignes terminales. Il doit être précédé d’une ligne vide, c’est-à-dire d’une ligne sans contenu ou ne contenant que des espaces blancs. Par exemple, dans le message de commit suivant :
+
+------------------------------------------------
+titre
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+Signed-off-by: Alice <alice@exemple.com>
+Signed-off-by: Bob <bob@exemple.com>
+------------------------------------------------
+
+Les deux dernières lignes, qui commencent par `Signed-off-by`, sont des trailers.
+
+Cette commande lit les messages de commit dans les fichiers _<fichier>_ indiqués ou, si aucun fichier n’est spécifié, depuis l’entrée standard. Avec `--parse`, la sortie contient les trailers analysés depuis l’entrée, sans appliquer les options de ligne de commande ni les variables de configuration.
+
+Sinon, cette commande applique à chaque fichier d’entrée les variables de configuration `trailer.<alias-de-clé>` (qui peuvent ajouter ou repositionner des trailers) ainsi que les arguments de ligne de commande susceptibles de remplacer ces variables, comme `--trailer=...`, qui peut également ajouter des trailers. Le résultat est envoyé sur la sortie standard.
+
+Cette commande peut également traiter la sortie de linkgit:git-format-patch[1], qui comporte davantage qu’un simple message de commit : le message, une ligne de séparation `---` et une rustine. Pour ces entrées, la commande laisse la ligne de séparation et la rustine intactes et les reproduit telles quelles, sauf si `--no-divider` est indiqué.
+
+Certaines variables de configuration contrôlent la façon dont les arguments `--trailer` sont appliqués à chaque entrée et la façon dont toute ligne terminale existante dans l'entrée est changée. Elles permettent également d'ajouter automatiquement des lignes terminales.
+
+Considérons les nouvelles lignes terminales ajoutées avec `--trailer`. Par défaut, la nouvelle ligne apparaît à la fin du bloc de trailers et n’est ajoutée que si elle diffère de la dernière ligne terminale. Si aucun bloc de trailers n’existe, un bloc contenant uniquement cette ligne est créé. Comme un bloc de trailers doit être précédé d’une ligne vide, une telle ligne est insérée avant le nouveau bloc si nécessaire.
+
+Une nouvelle trailer est ajoutée ainsi : l’argument `<clé>=<valeur>` ou `<clé>:<valeur>` passé avec `--trailer` est ajouté après les trailers existantes. Les espaces blancs initiaux et finaux sont supprimés de _<clé>_ et _<valeur>_, puis les valeurs ainsi nettoyées apparaissent dans la sortie comme suit :
+
+------------------------------------------------
+clé:valeur
+------------------------------------------------
+
+Cela signifie que _<clé>_ et _<valeur>_ sont séparées par `:` suivi d’une espace.
+
+Les trailers existantes sont extraites en recherchant leur bloc dans l’entrée. Un bloc de trailers est un groupe d’une ou plusieurs lignes qui (i) ne contient que des trailers, ou (ii) contient au moins une trailer générée par Git ou configurée par l’utilisateur et dont au moins 25 % des lignes sont des trailers. Par définition, ce bloc se trouve à la fin du message de commit. Celui-ci se trouve soit (i) à la fin de l’entrée, soit (ii) dans les dernières lignes non blanches précédant une ligne commençant par `---` (suivi d’une espace ou de la fin de ligne).
+
+Pour faciliter l’utilisation de `--trailer` en ligne de commande, vous pouvez configurer un _<alias-de-clé>_ avec la variable `trailer.<alias-de-clé>.key`. L’alias doit être un préfixe de la chaîne _<clé>_ complète ; la casse n’a pas d’importance. Par exemple, si vous avez
+
+------------------------------------------------
+trailer.sign.key "Signed-off-by: "
+------------------------------------------------
+
+dans votre configuration, vous devez seulement spécifier `--trailer="sign: foo"` sur la ligne de commande au lieu de `--trailer="Signed-off-by: foo"`.
+
+Lors de la lecture des trailers, aucun espace blanc n’est autorisé avant ou à l’intérieur de _<clé>_. En revanche, un nombre quelconque d’espaces ou de tabulations peut séparer _<clé>_ du séparateur. Des espaces blancs sont autorisés avant, dans et après _<valeur>_. Celle-ci peut s’étendre sur plusieurs lignes, chacune des lignes suivantes commençant par au moins un espace blanc, comme dans le « repliement » de la RFC 822. Exemple :
+
+------------------------------------------------
+clé: C'est une très longue ligne, avec des espaces et
+  des retours chariots.
+------------------------------------------------
+
+AUTRES RÈGLES
+-------------
+
+La section précédente présentait les règles utiles dans les cas courants. Les points suivants sont fournis à titre exhaustif.
+
+--
+* Cette commande ignore les lignes de commentaire (voir `core.commentString` dans linkgit:git-config[1]). Cette option est destinée à être utilisée avec les hooks `prepare-commit-msg` et `commit-msg`.
+
+* Les lignes candidates comme trailers qui utilisent `:` comme séparateur, ne comportent aucun espace avant la valeur et commencent par `//` ne sont pas reconnues comme telles. Cela évite d’interpréter accidentellement des URL comme des trailers (par exemple les lignes commençant par `https://`).
+--
+
+OPTIONS
+-------
+`--in-place`::
+`--no-in-place`::
+	Modifier les fichiers sur place. Par défaut, l’option `--no-in-place` est utilisée.
+
+`--trim-empty`::
+`--no-trim-empty`::
+	Si _<valeur>_ d’une trailer ne contient que des espaces blancs, la trailer entière est supprimée de la sortie. Cela s’applique aussi bien aux trailers existantes qu’aux nouvelles.
++
+La valeur par défaut est `--no-trim-empty`.
+
+`--trailer=<clé>[(=|:)<valeur>]`::
+`--no-trailer`::
+	Spécifier une paire (_<clé>_, _<valeur>_) à appliquer comme trailer aux entrées. Voir la description de la commande. Cette option peut être répétée.
++
+Utiliser `--no-trailer` pour réinitialiser la liste.
+
+`--where=<emplacement>`::
+`--no-where`::
+	Indiquer où ajouter toutes les nouvelles trailers. Le paramètre de `--where` remplace `trailer.where` et toute variable applicable `trailer.<alias-de-clé>.where`, et s’applique à toutes les options `--trailer` jusqu’à la prochaine occurrence de `--where` ou `--no-where`. Les emplacements possibles sont `after`, `before`, `end` et `start`.
++
+Utilisez `--no-where` pour annuler l’effet de toute utilisation précédente de `--where` et ne plus remplacer les variables de configuration correspondantes.
+
+`--if-exists=<action>`::
+`--no-if-exists`::
+	Indiquer l’action à effectuer lorsqu’une trailer de même _<clé>_ existe déjà dans l’entrée. Le paramètre de `--if-exists` remplace `trailer.ifExists` et toute variable applicable `trailer.<alias-de-clé>.ifExists`, et s’applique à toutes les options `--trailer` jusqu’à la prochaine occurrence de `--if-exists` ou `--no-if-exists`. Les actions possibles sont `addIfDifferent`, `addIfDifferentNeighbor`, `add`, `replace` et `doNothing`.
++
+Utilisez `--no-if-exists` pour annuler l’effet de toute utilisation précédente de `--if-exists` et ne plus remplacer les variables de configuration correspondantes.
+
+`--if-missing=<action>`::
+`--no-if-missing`::
+	Indiquer l’action à effectuer lorsqu’aucune autre trailer de même _<clé>_ n’existe dans l’entrée. Le paramètre de `--if-missing` remplace `trailer.ifMissing` et toute variable applicable `trailer.<alias-de-clé>.ifMissing`, et s’applique à toutes les options `--trailer` jusqu’à la prochaine occurrence de `--if-missing` ou `--no-if-missing`. Les actions possibles sont `doNothing` et `add`.
++
+Utilisez `--no-if-missing` pour annuler l’effet de toute utilisation précédente de `--if-missing` et ne plus remplacer les variables de configuration correspondantes.
+
+`--only-trailers`::
+`--no-only-trailers`::
+	N’afficher que les trailers, à l’exclusion de toute autre partie de l’entrée. Par défaut, l’option `--no-only-trailers` est utilisée.
+
+`--only-input`::
+`--no-only-input`::
+	N’afficher que les trailers présentes dans l’entrée ; ne pas en ajouter depuis la ligne de commande ni depuis les variables de configuration `trailer.<alias-de-clé>`. Par défaut, l’option `--no-only-input` est utilisée.
+
+`--unfold`::
+`--no-unfold`::
+	Si la valeur d’une trailer s’étend sur plusieurs lignes (elle est dite « repliée »), la reformater sur une seule ligne. Par défaut, l’option `--no-unfold` est utilisée.
+
+`--parse`::
+	Alias pratique pour `--only-trailers --only-input --unfold`. Il permet d’afficher uniquement les trailers de l’entrée, sans appliquer les options de ligne de commande ni les variables de configuration, et de produire un résultat facilement exploitable par une machine grâce à `--unfold`.
++
+Il n’existe pas d’alias pratique pour annuler cet alias.
+
+`--divider`::
+`--no-divider`::
+	Considérer `---` comme la fin du message de commit. C’est le comportement par défaut. Utiliser `--no-divider` si l’entrée ne contient que le message de commit, et non un courriel ou la sortie de linkgit:git-format-patch[1].
+
+VARIABLES DE CONFIGURATION
+--------------------------
+
+Tout ce qui se trouve en dessous de cette ligne dans cette section est inclus de manière sélective à partir de la documentation linkgit:git-config[1]. Le contenu est le même que celui qui s'y trouve :
+[]
+
+`trailer.separators`::
+	Cette option indique quels caractères servent de séparateurs de lignes terminales. Par défaut, seul `:` est reconnu comme séparateur, mais `=` est toujours accepté sur la ligne de commande pour des raisons de compatibilité avec les autres commandes Git.
++
+Le premier caractère donné par cette option sera le caractère par défaut utilisé lorsqu'un autre séparateur n'est pas spécifié dans la configuration de cette ligne terminale.
++
+Par exemple, si la valeur de cette option est `%=$`, seules les lignes au format _<clé><sep><valeur>_ seront considérées comme des lignes terminales lorsque _<sep>_ contient `%`, `=` ou `$`, suivi d’espaces. Le séparateur par défaut sera `%` ; les lignes terminales apparaîtront donc ainsi : `<clé>% <valeur>` (un signe pour cent suivi d’une espace entre la clé et la valeur).
+
+`trailer.where`::
+	Cette option indique où une nouvelle ligne terminale sera ajoutée.
++
+Les choix sont `end`(fin), par défaut, ou `start`(début), `after`(après) ou `before` (avant).
++
+S'il s'agit de `end` , chaque nouvelle ligne terminale apparaîtra à la fin des lignes terminales existantes.
++
+S'il s'agit de `start` , chaque nouvelle ligne terminale apparaîtra au début, au lieu de la fin, des lignes terminales.
++
+Avec `after`, chaque nouvelle ligne terminale apparaît juste après la dernière ligne ayant la même _<clé>_.
++
+Avec `before`, chaque nouvelle ligne terminale apparaît juste avant la première ligne ayant la même _<clé>_.
+
+`trailer.ifexists`::
+	Cette option permet de choisir l’action à effectuer lorsqu’il existe déjà dans l’entrée au moins une ligne terminale ayant la même _<clé>_.
++
+Les valeurs valables pour cette option sont : `addIfDifferentNeighbor` (par défaut), `addIfDifferent`, `add`, `replace` ou `doNothing`.
++
+Avec `addIfDifferentNeighbor`, une nouvelle ligne terminale est ajoutée uniquement si aucune ligne ayant la même paire (_<clé>_, _<valeur>_) ne se trouve juste avant ou après son emplacement d’insertion.
++
+Avec `addIfDifferent`, une nouvelle ligne terminale est ajoutée uniquement si l’entrée ne contient pas déjà une ligne ayant la même paire (_<clé>_, _<valeur>_).
++
+Avec `add`, une nouvelle ligne terminale est ajoutée même si l’entrée contient déjà des lignes ayant la même paire (_<clé>_, _<valeur>_).
++
+Avec `replace`, une ligne terminale existante ayant la même _<clé>_ est supprimée et la nouvelle est ajoutée. La ligne supprimée est la plus proche de l’emplacement d’insertion parmi celles ayant la même _<clé>_.
++
+Avec `doNothing`, aucune action n’est effectuée : aucune nouvelle ligne terminale n’est ajoutée si l’entrée en contient déjà une ayant la même _<clé>_.
+
+`trailer.ifmissing`::
+	Cette option permet de choisir l’action à effectuer lorsqu’il n’existe encore dans l’entrée aucune ligne terminale ayant la même _<clé>_.
++
+Les valeurs valides pour cette option sont : `add` (par défaut) et `doNothing`.
++
+Avec `add`, une nouvelle ligne terminale sera ajoutée.
++
+Avec `doNothing`, rien ne sera fait.
+
+`trailer.<alias-de-clé>.key`::
+	Définit un _<alias-de-clé>_ pour la _<clé>_. L’_<alias-de-clé>_ doit être un préfixe de la _<clé>_ (sans distinction de casse). Par exemple, dans `git config trailer.ack.key "Acked-by"`, `Acked-by` est la _<clé>_ et `ack` l’_<alias-de-clé>_. Cette configuration permet d’utiliser sur la ligne de commande la forme abrégée `--trailer "ack:..."` au lieu de `--trailer "Acked-by:..."`.
++
+À la fin de la _<clé>_, un séparateur peut être suivi d’espaces. Par défaut, le seul séparateur valide est `:`, mais il est possible de le modifier avec la variable de configuration `trailer.separators`.
++
+S'il y a un séparateur dans la clé alors il surchargera le séparateur par défaut lors de l'ajout de la ligne terminale.
+
+`trailer.<alias-de-clé>.where`::
+	Cette option accepte les mêmes valeurs que la variable de configuration `trailer.where` et remplace son réglage pour les lignes terminales utilisant l’_<alias-de-clé>_ spécifié.
+
+`trailer.<alias-de-clé>.ifexists`::
+	Cette option accepte les mêmes valeurs que la variable de configuration `trailer.ifexists` et remplace son réglage pour les lignes terminales utilisant l’_<alias-de-clé>_ spécifié.
+
+`trailer.<alias-de-clé>.ifmissing`::
+	Cette option accepte les mêmes valeurs que la variable de configuration `trailer.ifmissing` et remplace son réglage pour les lignes terminales utilisant l’_<alias-de-clé>_ spécifié.
+
+`trailer.<alias-de-clé>.command`::
+	Obsolète ; remplacée par `trailer.<alias-de-clé>.cmd`. Cette option se comporte de la même façon, sauf qu’elle ne transmet aucun argument à la commande indiquée. À la place, la première occurrence de `$ARG` est remplacée par la _<valeur>_ qui aurait été transmise comme argument.
++
+Notez que `$ARG` n’est remplacé qu’une seule fois dans la commande de l’utilisateur et que l’ancienne méthode de remplacement de `$ARG` n’est pas sûre.
++
+Si `trailer.<alias-de-clé>.cmd` et `trailer.<alias-de-clé>.command` sont toutes deux définies pour le même _<alias-de-clé>_, `trailer.<alias-de-clé>.cmd` est utilisée et `trailer.<alias-de-clé>.command` est ignorée.
+
+`trailer.<alias-de-clé>.cmd`::
+	Cette option permet de spécifier une commande shell appelée une première fois pour ajouter automatiquement une ligne terminale avec l’_<alias-de-clé>_ indiqué, puis à chaque fois qu’un argument `--trailer <alias-de-clé>=<valeur>` est fourni afin de modifier la _<valeur>_ de la ligne qu’elle produirait.
++
+Lors du premier appel de la commande pour ajouter une ligne avec l’_<alias-de-clé>_ indiqué, le comportement est équivalent à l’ajout au début de linkgit:git-interpret-trailers[1] d’un argument spécial `--trailer <alias-de-clé>=<valeur>`, où _<valeur>_ correspond à la sortie standard de la commande, après suppression des espaces blancs initiaux et finaux.
++
+Si des arguments `--trailer <alias-de-clé>=<valeur>` sont aussi fournis sur la ligne de commande, la commande est rappelée une fois pour chacun d’eux avec le même _<alias-de-clé>_. La partie _<valeur>_ de ces arguments, le cas échéant, lui est transmise comme premier argument. La commande peut ainsi calculer une _<valeur>_ à partir de celle fournie dans l’argument `--trailer <alias-de-clé>=<valeur>`.
+[]
+
+EXEMPLES
+--------
+
+* Configurer une trailer `sign` dont la clé est `Signed-off-by`, puis ajouter deux trailers de ce type à un fichier de message de commit :
++
+------------
+$ git config trailer.sign.key "Signed-off-by"
+$ cat msg.txt
+subject
+
+corps du message
+$ git interpret-trailers --trailer 'sign: Alice <alice@exemple.com>' --trailer 'sign: Bob <bob@exemple.com>' <msg.txt
+subject
+
+corps du message
+
+Signed-off-by: Alice <alice@exemple.com>
+Signed-off-by: Bob <bob@exemple.com>
+------------
+
+* Utilisez l'option `--in-place` pour modifier un fichier de message de validation en place :
++
+------------
+$ cat msg.txt
+subject
+
+corps du message
+
+Signed-off-by: Bob <bob@exemple.com>
+$ git interpret-trailers --trailer 'Acked-by: Alice <alice@exemple.com>' --in-place msg.txt
+$ cat msg.txt
+subject
+
+corps du message
+
+Signed-off-by: Bob <bob@exemple.com>
+Acked-by: Alice <alice@exemple.com>
+------------
+
+* Extraire le dernier commit sous forme de rustine, puis lui ajouter les trailers `Cc` et `Reviewed-by` :
++
+------------
+$ git format-patch -1
+0001-foo.patch
+$ git interpret-trailers --trailer 'Cc: Alice <alice@exemple.com>' --trailer 'Reviewed-by: Bob <bob@exemple.com>' 0001-foo.patch >0001-bar.patch
+------------
+
+* Configurer une trailer `sign` avec une commande qui ajoute automatiquement un `Signed-off-by:` contenant les informations de l’auteur uniquement si aucun `Signed-off-by:` n’existe déjà, puis montrer son fonctionnement :
++
+------------
+$ cat msg1.txt
+subject
+
+corps du message
+$ git config trailer.sign.key "Signed-off-by: "
+$ git config trailer.sign.ifmissing add
+$ git config trailer.sign.ifexists doNothing
+$ git config trailer.sign.cmd 'echo "$(git config user.name) <$(git config user.email)>"'
+$ git interpret-trailers --trailer sign <msg1.txt
+titre
+
+corps du message
+
+Signed-off-by: Bob <bob@exemple.com>
+$ cat msg2.txt
+subject
+
+corps du message
+
+Signed-off-by: Alice <alice@exemple.com>
+$ git interpret-trailers --trailer sign <msg2.txt
+subject
+
+corps du message
+
+Signed-off-by: Alice <alice@exemple.com>
+------------
+
+* Configurer une trailer `fix` dont la clé contient `#` sans espace après ce caractère, puis montrer son fonctionnement :
++
+------------
+$ git config trailer.separators ":#"
+$ git config trailer.fix.key "Fix #"
+$ echo "subject" | git interpret-trailers --trailer fix=42
+subject
+
+Fix #42
+------------
+
+* Configurer une trailer `help` avec une commande qui recherche l’identité d’un auteur, puis montrer son fonctionnement :
++
+------------
+$ cat ~/bin/glog-find-author
+#!/bin/sh
+test -n "$1" && git log --author="$1" --pretty="%an <%ae>" -1 || true
+$ cat msg.txt
+subject
+
+corps du message
+$ git config trailer.help.key "Helped-by: "
+$ git config trailer.help.ifExists "addIfDifferentNeighbor"
+$ git config trailer.help.cmd "~/bin/glog-find-author"
+$ git interpret-trailers --trailer="help:Junio" --trailer="help:Couder" <msg.txt
+titre
+
+corps du message
+
+Helped-by: Junio C Hamano <gitster@pobox.com>
+Helped-by: Christian Couder <christian.couder@gmail.com>
+------------
+
+* Configurer une trailer `ref` avec une commande qui recherche le dernier commit pertinent, puis montrer son fonctionnement :
++
+------------
+$ cat ~/bin/glog-grep
+#!/bin/sh
+test -n "$1" && git log --grep "$1" --pretty=reference -1 || true
+$ cat msg.txt
+subject
+
+corps du message
+$ git config trailer.ref.key "Reference-to: "
+$ git config trailer.ref.ifExists "replace"
+$ git config trailer.ref.cmd "~/bin/glog-grep"
+$ git interpret-trailers --trailer="ref:Add copyright notices." <msg.txt
+titre
+
+corps du message
+
+Reference-to: 8bc9a0c769 (Add copyright notices., 2005-04-07)
+------------
+
+* Configurer une trailer `see` avec une commande qui affiche le sujet d’un commit apparenté, puis montrer son fonctionnement :
++
+------------
+$ cat msg.txt
+subject
+
+corps du message
+
+see: HEAD~2
+$ cat ~/bin/glog-ref
+#!/bin/sh
+git log -1 --oneline --format="%h (%s)" --abbrev-commit --abbrev=14
+$ git config trailer.see.key "See-also: "
+$ git config trailer.see.ifExists "replace"
+$ git config trailer.see.ifMissing "doNothing"
+$ git config trailer.see.cmd "glog-ref"
+$ git interpret-trailers --trailer=see <msg.txt
+subject
+
+corps du message
+
+See-also: fe3187489d69c4 (subject of related commit)
+------------
+
+* Configurer un modèle de commit contenant des trailers à valeur vide (utiliser sed pour afficher et conserver les espaces finaux), puis configurer un hook `commit-msg` qui utilise git-interpret-trailers(1) pour supprimer ces trailers et ajouter une trailer `git-version` :
++
+------------
+$ cat temp.txt
+***subject***
+
+***message***
+
+Fixes: Z
+Cc: Z
+Reviewed-by: Z
+Signed-off-by: Z
+$ sed -e 's/ Z$/ /' temp.txt > commit_template.txt
+$ git config commit.template commit_template.txt
+$ cat .git/hooks/commit-msg
+#!/bin/sh
+git interpret-trailers --trim-empty --trailer "git-version: \$(git describe)" "\$1" > "\$1.new"
+mv "\$1.new" "\$1"
+$ chmod +x .git/hooks/commit-msg
+------------
+
+* Ici, nous tentons d’utiliser trois clés de trailers différentes. Cela échoue, car deux d’entre elles ne sont pas reconnues comme des clés de trailers.
++
+----
+$ cat msg.txt
+subject
+
+Skapad-på: some-branch
+Hash-in-v6.11: 45c12d3269fe48f22834320c782ffe86c3560f2c
+Reviewed-by: Alice <alice@example.com>
+$ git interpret-trailers --only-trailers <msg.txt
+Reviewed-by: Alice <alice@example.com>
+$
+----
++
+Rappelons qu’une clé de trailer ne peut contenir que des caractères alphanumériques ASCII et des tirets, ce qui n’est pas le cas des deux premières clés proposées. Aucune ligne n’est donc reconnue comme trailer, car le bloc candidat contient au moins une ligne qui n’en est pas une, même si `Reviewed-by` est une clé valide. Rappelons qu’un bloc doit soit (i) être entièrement composé de trailers, soit (ii) contenir au moins une ligne terminale générée par Git ou configurée par l’utilisateur (et satisfaire à d’autres conditions). La deuxième règle ne s’applique pas ici, car aucune clé de trailer n’a été configurée.
+
+VOIR AUSSI
+----------
+linkgit:git-commit[1], linkgit:git-format-patch[1], linkgit:git-config[1]
+
+GIT
+---
+Fait partie de la suite linkgit:git[1]
+
+TRADUCTION
+----------
+Cette  page de manuel a été traduite par Jean-Noël Avila <jn.avila AT free DOT fr> et les membres du projet git-manpages-l10n. Veuillez signaler toute erreur de traduction par un rapport de bogue sur le site https://github.com/jnavila/git-manpages-l10n .

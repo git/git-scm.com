@@ -1,0 +1,414 @@
+git-interpret-trailers(1)
+=========================
+
+名稱
+--
+git-interpret-trailers - 在提交訊息中新增或解析中繼資料
+
+概要
+--
+[synopsis]
+git interpret-trailers [--in-place] [--trim-empty]
+			[(--trailer (<鍵>|<鍵的別名>)[(=|:)<值>])...]
+			[--parse] [<檔案>...]
+
+描述
+--
+在提交訊息的自由格式本文末端新增或解析結尾資訊這類中繼資料。其他文字也能以同樣方式處理。
+
+_結尾資訊_ 最簡單的形式是用冒號分隔的鍵值組。_鍵_ 由 ASCII 字母、數字和連字號（`-`）組成。一個 _結尾資訊區塊_ 包含一條或多條結尾資訊，前面必須有一行 _空白行_，即空行或只含空白字元的行。以下面的提交訊息為例：
+
+------------------------------------------------
+主題
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. 亂序拉丁文，作為預留位置使用，無任何意義
+
+Signed-off-by: Alice <alice@example.com>
+Signed-off-by: Bob <bob@example.com>
+------------------------------------------------
+
+最後兩行以 `Signed-off-by` 開頭，都是結尾資訊。
+
+命令從 _<檔案>_ 引數指定的檔案讀取提交訊息。未指定 _<檔案>_ 時，從標準輸入讀取。指定 `--parse` 時，只輸出從輸入中解析出的結尾資訊，命令列選項和組態變數都不會改變這些結尾資訊。
+
+其他情況下，命令會對每個輸入檔案套用 `trailer.<key-alias>` 組態變數，這些變數可以加入新的結尾資訊或調整結尾資訊位置。命令列引數可覆寫設定，例如 `--trailer=...` 也可以新增結尾資訊。結果寫入標準輸出。
+
+此命令也能處理 linkgit:git-format-patch[1] 的輸出。這種輸入比單純的提交訊息多了幾個部分：提交訊息之後是 `---` 分隔行，隨後是修補檔。除非指定 `--no-divider`，命令會原樣輸出分隔行和修補檔。
+
+一些組態變數可以控制 `--trailer` 引數適用於每條提交訊息的方式，以及修改提交訊息中任何現有結尾資訊的方式。它們還可以自動新增一些結尾資訊。
+
+透過 `--trailer` 新增結尾資訊時，預設將它放在結尾資訊區塊末端。只有當最後一筆與新的一筆不同時才會加入。原先沒有結尾資訊區塊時，就建立一個只含這筆資訊的區塊，並在區塊前插入所需的空白行。
+
+透過 `--trailer` 傳入的 `<鍵>=<值>` 或 `<鍵>:<值>` 會接在已有結尾資訊之後。Git 會移除 _<鍵>_ 和 _<值>_ 兩端的空白字元，處理後的 _<鍵>_ 和 _<值>_ 按以下格式輸出：
+
+------------------------------------------------
+鍵: 值
+------------------------------------------------
+
+也就是說，去除兩端空白後的 _<鍵>_ 和 _<值>_ 之間以「`:`{nbsp}」分隔，即一個冒號後接一個空格。
+
+命令會尋找結尾資訊區塊，從輸入中擷取既有的結尾資訊。相連的一行或多行只要符合以下任一條件，就構成結尾資訊區塊：所有行都是結尾資訊，或者至少有一筆是由 Git 產生或由使用者設定的結尾資訊，且結尾資訊至少占這組行數的 25%。區塊必須位於提交訊息末端。提交訊息可以延伸到輸入末端，也可以結束於 `---` 分隔行之前最後一個非空白行。分隔行以這三個連字號開頭，接著是空格或行尾。
+
+可以設定 _<鍵的別名>_，以便在命令列使用 `--trailer` 時少打幾個字。使用組態變數 `trailer.<key-alias>.key` 來定義別名。_<鍵的別名>_ 必須是完整 _<鍵>_ 的前綴，比對時不分大小寫。例如，若有以下設定：
+
+------------------------------------------------
+trailer.sign.key "Signed-off-by: "
+------------------------------------------------
+
+在您的組態中，您只需在命令列中指定 `--trailer="sign: foo"`，而非 `--trailer="Signed-off-by: foo"`。
+
+讀取結尾資訊時，_<鍵>_ 前面和內部都不能有空白，但 _<鍵>_ 與分隔字元之間可以有任意多個普通空格或定位字元。_<值>_ 的開頭、中間和末端均可包含空白。_<值>_ 也可以跨行書寫，每個續行必須以至少一個空白字元開頭，類似 RFC 822 中的「折行」。例如：
+
+------------------------------------------------
+鍵：這是一個非常長的值，包含空格與
+  換行。
+------------------------------------------------
+
+其他規則
+----
+
+上一節介紹的是日常使用時需要了解的規則。以下列出其餘細節。
+
+--
+* 此命令會忽略註解行（見 linkgit:git-config[1] 中的 `core.commentString`），以便與 `prepare-commit-msg` 和 `commit-msg` 掛鉤配合使用。
+
+* 如果鍵後緊接分隔字元 `:`，分隔字元後又緊接以 `//` 開頭的值， Git 就不會把這一行辨識為結尾資訊。這可以避免將以 `https://` 等開頭的網址誤認為結尾資訊。
+--
+
+選項
+--
+`--in-place`::
+`--no-in-place`::
+	直接修改輸入檔案。預設選項為 `--no-in-place`。
+
+`--trim-empty`::
+`--no-trim-empty`::
+	如果某條結尾資訊的 _<值>_ 只含空白字元，就從輸出中移除整條結尾資訊。這對已有結尾資訊和新結尾資訊都適用。
++
+預設選項為 `--no-trim-empty`。
+
+`--trailer=<鍵>[(=|:)<值>]`::
+`--no-trailer`::
+	指定要作為結尾資訊新增到輸入中的鍵值組（_<鍵>_、_<值>_）。參見本命令的描述。可以多次指定。
++
+使用 `--no-trailer` 可以清空此前指定的結尾資訊清單。
+
+`--where=<位置>`::
+`--no-where`::
+	指定加入新的結尾資訊的位置。`--where` 會覆寫 `trailer.where` 以及適用的 `trailer.<key-alias>.where` 組態變數。此設定影響隨後所有的 `--trailer` 選項，直到再次遇到 `--where` 或 `--no-where`。可用位置為 `after`、`before`、`end` 或 `start`。
++
+使用 `--no-where` 可清除先前 `--where` 的效果，使相關組態變數重新生效。
+
+`--if-exists=<動作>`::
+`--no-if-exists`::
+	指定輸入中已存在至少一條具有相同 _<鍵>_ 的結尾資訊時要執行的操作。`--if-exists` 會覆寫 `trailer.ifExists` 以及適用的 `trailer.<key-alias>.ifExists` 組態變數。此設定影響隨後所有的 `--trailer` 選項，直到再次遇到 `--if-exists` 或 `--no-if-exists`。可用操作為 `addIfDifferent`、`addIfDifferentNeighbor`、`add`、`replace` 和 `doNothing`。
++
+使用 `--no-if-exists` 可清除先前 `--if-exists` 的效果，使相關組態變數重新生效。
+
+`--if-missing=<動作>`::
+`--no-if-missing`::
+	指定輸入中沒有其他結尾資訊具有相同 _<鍵>_ 時要執行的操作。`--if-missing` 會覆寫 `trailer.ifMissing` 以及適用的 `trailer.<key-alias>.ifMissing` 組態變數。此設定影響隨後所有的 `--trailer` 選項，直到再次遇到 `--if-missing` 或 `--no-if-missing`。可用操作為 `doNothing` 和 `add`。
++
+使用 `--no-if-missing` 可清除先前 `--if-missing` 的效果，使相關組態變數重新生效。
+
+`--only-trailers`::
+`--no-only-trailers`::
+	只輸出結尾資訊，省略輸入的其他部分。預設選項為 `--no-only-trailers`。
+
+`--only-input`::
+`--no-only-input`::
+	只輸出輸入中已有的結尾資訊，忽略透過命令列或 `trailer.<key-alias>` 組態變數新增的新結尾資訊。預設選項為 `--no-only-input`。
+
+`--unfold`::
+`--no-unfold`::
+	如果一條結尾資訊的值跨越多行（即使用了「折行」），將該值重新排成一行。預設選項為 `--no-unfold`。
+
+`--parse`::
+	這是 `--only-trailers --only-input --unfold` 的簡寫，方便只檢視輸入中已有的結尾資訊，避免命令列選項或組態變數對結果產生影響。`--unfold` 使輸出也便於程式處理。
++
+沒有與此簡寫相對應的反向選項。
+
+`--divider`::
+`--no-divider`::
+	將 `---` 視為提交訊息的結束標記。這是預設行為。如果確定輸入只有提交訊息，並非郵件或 linkgit:git-format-patch[1] 的輸出，可以使用 `--no-divider`。
+
+組態變數
+----
+
+本節中此行之下的內容皆為從 linkgit:git-config[1] 文件中有選擇性地摘錄。其內容與該處相同：
+[]
+
+`trailer.separators`::
+	指定哪些字元可作為結尾資訊分隔字元。預設只辨識 `:`。為相容其他 Git 命令，命令列上始終可以使用 `=`。
++
+如果此結尾資訊的設定沒有另行指定分隔字元，就使用本選項指定的第一個字元。
++
+例如，將此選項設為 `%=$` 時，只有符合 _<鍵><分隔字元><值>_ 格式的行才會視為結尾資訊，其中 _<分隔字元>_ 由 `%`、`=` 或 `$` 後接空格組成。預設使用 `%` 作為分隔字元，因此結尾資訊通常寫作 `<鍵>% <值>`，鍵和值之間是一個百分號和一個空格。
+
+`trailer.where`::
+	指定在哪個位置加入新的結尾資訊。
++
+可選值為 `end`（預設值）、`start`、`after` 或 `before`。
++
+設為 `end` 時，每條新結尾資訊都放在已有結尾資訊的末端。
++
+設為 `start` 時，每條新結尾資訊都放在已有結尾資訊的開頭。
++
+設為 `after` 時，每條新結尾資訊都放在最後一條具有相同 _<鍵>_ 的結尾資訊之後，緊鄰該結尾資訊。
++
+設為 `before` 時，每條新結尾資訊都放在第一條具有相同 _<鍵>_ 的結尾資訊之前，緊鄰該結尾資訊。
+
+`trailer.ifexists`::
+	指定輸入中已經有至少一條具有相同 _<鍵>_ 的結尾資訊時要執行的操作。
++
+可選值為 `addIfDifferentNeighbor`（預設值）、`addIfDifferent`、`add`、`replace` 或 `doNothing`。
++
+設為 `addIfDifferentNeighbor` 時，只有預定插入位置的上一行和下一行都沒有同一對 _<鍵>_ 和 _<值>_ 時，才會加入新的結尾資訊。
++
+設為 `addIfDifferent` 時，只有輸入中沒有使用同一對 _<鍵>_ 和 _<值>_ 的結尾資訊時，才會加入新的結尾資訊。
++
+設為 `add` 時，即使輸入中已有使用同一對 _<鍵>_ 和 _<值>_ 的結尾資訊，仍會加入新的結尾資訊。
++
+設為 `replace` 時，刪除一條具有相同 _<鍵>_ 的已有結尾資訊，再加入新的結尾資訊。被刪除的是所有具有相同 _<鍵>_ 的結尾資訊中離新結尾資訊插入位置最近的一條。
++
+設為 `doNothing` 時，如果輸入中已有一條具有相同 _<鍵>_ 的結尾資訊，就不作任何變更。
+
+`trailer.ifmissing`::
+	指定輸入中還沒有任何結尾資訊具有相同 _<鍵>_ 時要執行的操作。
++
+可選值為 `add`（預設值）和 `doNothing`。
++
+設為 `add` 時，新增一筆結尾資訊。
++
+設為 `doNothing` 時，不作任何變更。
+
+`trailer.<key-alias>.key`::
+	為 _<鍵>_ 定義 _<鍵的別名>_。_<鍵>_ 必須以 _<鍵的別名>_ 開頭，比對時不分大小寫。例如，在 `git config trailer.ack.key "Acked-by"` 中，`Acked-by` 是 _<鍵>_，`ack` 是 _<鍵的別名>_。有了這項設定，命令列可以寫成 `--trailer "ack:..."`，用「ack」作為 `<鍵的別名>`，省去較長的 `--trailer "Acked-by:..."` 寫法。
++
+_<鍵>_ 末端可以加一個分隔字元，後面可以跟空格。預設只有 `:` 是有效的分隔字元，可以透過組態變數 `trailer.separators` 變更。
++
+如果鍵中包含分隔字元，新增結尾資訊時會使用它來取代預設分隔字元。
+
+`trailer.<key-alias>.where`::
+	此選項與組態變數 `trailer.where` 的可用值相同。對於具有指定 _<鍵的別名>_ 的結尾資訊，以本選項的設定為準。
+
+`trailer.<key-alias>.ifexists`::
+	此選項與組態變數 `trailer.ifexists` 的可用值相同。對於具有指定 _<鍵的別名>_ 的結尾資訊，以本選項的設定為準。
+
+`trailer.<key-alias>.ifmissing`::
+	此選項與組態變數 `trailer.ifmissing` 的可用值相同。對於具有指定 _<鍵的別名>_ 的結尾資訊，以本選項的設定為準。
+
+`trailer.<key-alias>.command`::
+	此選項已棄用，請改用 `trailer.<key-alias>.cmd`。其行為與 `trailer.<key-alias>.cmd` 相同，但不會向指定的命令傳入引數，而是將命令中第一次出現的 `$ARG` 替換為本應作為引數傳入的 _<值>_。
++
+注意，使用者命令中的 `$ARG` 只會被替換一次，原來替換 `$ARG` 的方式並不安全。
++
+如果對同一 _<鍵的別名>_ 同時設定了 `trailer.<key-alias>.cmd` 和 `trailer.<key-alias>.command`，則使用 `trailer.<key-alias>.cmd` 並忽略 `trailer.<key-alias>.command`。
+
+`trailer.<key-alias>.cmd`::
+	此選項可指定一個 shell 命令。先呼叫一次該命令，自動新增一條具有指定 _<鍵的別名>_ 的結尾資訊。此後每指定一次 `--trailer <鍵的別名>=<值>` 引數，就再呼叫一次，以修改本選項所產生結尾資訊的 _<值>_。
++
+首次呼叫該命令來新增具有指定 _<鍵的別名>_ 的結尾資訊時，其效果相當於在 linkgit:git-interpret-trailers[1] 的引數清單開頭加上一個特殊的 `--trailer <鍵的別名>=<值>` 引數。此處的 _<值>_ 取自該命令的標準輸出，並移除兩端的空白字元。
++
+如果命令列還指定了 `--trailer <鍵的別名>=<值>` 引數，每遇到一個具有相同 _<鍵的別名>_ 的引數，就再次呼叫該命令。如果該引數含有 _<值>_ 部分，就將這一部分作為第一個引數傳給命令。這樣，命令就可以產生一個 _<值>_，其值根據透過 `--trailer <鍵的別名>=<值>` 引數傳入的 _<值>_ 計算得出。
+[]
+
+範例
+--
+
+* 設定一個鍵為 `Signed-off-by` 的 `sign` 結尾資訊，再將兩條這樣的結尾資訊新增到提交訊息檔案中：
++
+------------
+$ git config trailer.sign.key "Signed-off-by"
+$ cat msg.txt
+subject
+
+body text
+$ git interpret-trailers --trailer 'sign: Alice <alice@example.com>' --trailer 'sign: Bob <bob@example.com>' <msg.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+Signed-off-by: Bob <bob@example.com>
+------------
+
+* 使用 `--in-place` 選項就地編輯提交訊息檔案：
++
+------------
+$ cat msg.txt
+subject
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+$ git interpret-trailers --trailer 'Acked-by: Alice <alice@example.com>' --in-place msg.txt
+$ cat msg.txt
+subject
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+Acked-by: Alice <alice@example.com>
+------------
+
+* 將最後一次提交匯出為修補檔，並為其新增一條 `Cc` 結尾資訊和一條 `Reviewed-by` 結尾資訊：
++
+------------
+$ git format-patch -1
+0001-foo.patch
+$ git interpret-trailers --trailer 'Cc: Alice <alice@example.com>' --trailer 'Reviewed-by: Bob <bob@example.com>' 0001-foo.patch >0001-bar.patch
+------------
+
+* 為 `sign` 結尾資訊設定一個命令，僅在還沒有「`Signed-off-by:`{nbsp}」時才自動新增帶有作者資訊的「`Signed-off-by:`{nbsp}」。以下示範用法：
++
+------------
+$ cat msg1.txt
+subject
+
+body text
+$ git config trailer.sign.key "Signed-off-by: "
+$ git config trailer.sign.ifmissing add
+$ git config trailer.sign.ifexists doNothing
+$ git config trailer.sign.cmd 'echo "$(git config user.name) <$(git config user.email)>"'
+$ git interpret-trailers --trailer sign <msg1.txt
+主題
+
+正文
+
+Signed-off-by: Bob <bob@example.com>
+$ cat msg2.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+$ git interpret-trailers --trailer sign <msg2.txt
+subject
+
+正文
+
+Signed-off-by: Alice <alice@example.com>
+------------
+
+* 設定一條 `fix` 結尾資訊，讓鍵包含 `#` 且該字元後面沒有空格。以下示範用法：
++
+------------
+$ git config trailer.separators ":#"
+$ git config trailer.fix.key "Fix #"
+$ echo "subject" | git interpret-trailers --trailer fix=42
+subject
+
+Fix #42
+------------
+
+* 為 `help` 結尾資訊設定一個尋找作者身分資訊的命令。以下示範用法：
++
+------------
+$ cat ~/bin/glog-find-author
+#!/bin/sh
+test -n "$1" && git log --author="$1" --pretty="%an <%ae>" -1 || true
+$ cat msg.txt
+subject
+
+body text
+$ git config trailer.help.key "Helped-by: "
+$ git config trailer.help.ifExists "addIfDifferentNeighbor"
+$ git config trailer.help.cmd "~/bin/glog-find-author"
+$ git interpret-trailers --trailer="help:Junio" --trailer="help:Couder" <msg.txt
+subject
+
+正文
+
+Helped-by: Junio C Hamano <gitster@pobox.com>
+Helped-by: Christian Couder <christian.couder@gmail.com>
+------------
+
+* 為 `ref` 結尾資訊設定一個尋找最近一次相關提交的命令。以下示範用法：
++
+------------
+$ cat ~/bin/glog-grep
+#!/bin/sh
+test -n "$1" && git log --grep "$1" --pretty=reference -1 || true
+$ cat msg.txt
+subject
+
+body text
+$ git config trailer.ref.key "Reference-to: "
+$ git config trailer.ref.ifExists "replace"
+$ git config trailer.ref.cmd "~/bin/glog-grep"
+$ git interpret-trailers --trailer="ref:Add copyright notices." <msg.txt
+subject
+
+正文
+
+Reference-to: 8bc9a0c769 (Add copyright notices., 2005-04-07)
+------------
+
+* 為 `see` 結尾資訊設定一個顯示相關提交的標題的命令。以下示範用法：
++
+------------
+$ cat msg.txt
+subject
+
+正文
+
+see: HEAD~2
+$ cat ~/bin/glog-ref
+#!/bin/sh
+git log -1 --oneline --format="%h (%s)" --abbrev-commit --abbrev=14
+$ git config trailer.see.key "See-also: "
+$ git config trailer.see.ifExists "replace"
+$ git config trailer.see.ifMissing "doNothing"
+$ git config trailer.see.cmd "glog-ref"
+$ git interpret-trailers --trailer=see <msg.txt
+subject
+
+正文
+
+See-also: fe3187489d69c4 (subject of related commit)
+------------
+
+* 在提交範本中設定幾條空值結尾資訊（用 sed 顯示並保留每條結尾資訊末端的空格）。然後設定一個 commit-msg 掛鉤，讓它透過 git-interpret-trailers(1) 刪除空值結尾資訊，再新增一條 `git-version` 結尾資訊：
++
+------------
+$ cat temp.txt
+***subject***
+
+***訊息***
+
+Fixes: Z
+Cc: Z
+Reviewed-by: Z
+Signed-off-by: Z
+$ sed -e 's/ Z$/ /' temp.txt > commit_template.txt
+$ git config commit.template commit_template.txt
+$ cat .git/hooks/commit-msg
+#!/bin/sh
+git interpret-trailers --trim-empty --trailer "git-version: \$(git describe)" "\$1" > "\$1.new"
+mv "\$1.new" "\$1"
+$ chmod +x .git/hooks/commit-msg
+------------
+
+* 這裡嘗試使用三種不同的結尾資訊鍵。由於其中兩個不能辨識為結尾資訊鍵，嘗試失敗了。
++
+----
+$ cat msg.txt
+subject
+
+Skapad-på: some-branch
+Hash-in-v6.11: 45c12d3269fe48f22834320c782ffe86c3560f2c
+Reviewed-by: Alice <alice@example.com>
+$ git interpret-trailers --only-trailers <msg.txt
+$
+----
++
+結尾資訊鍵只能由 ASCII 字母、數字和連字號組成，範例中的前兩個鍵都不符合這一要求。雖然 `Reviewed-by` 是有效的結尾資訊鍵，但候選結尾資訊區塊中含有非結尾資訊行，最終沒有辨識出任何結尾資訊。這是因為結尾資訊區塊要麼全部由結尾資訊構成，要麼至少含有一條由 Git 產生或由使用者設定的結尾資訊，並滿足其他條件。本例沒有設定任何結尾資訊鍵，因此也不符合後一種情況。
+
+另請參見
+----
+linkgit:git-commit[1], linkgit:git-format-patch[1], linkgit:git-config[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

@@ -1,0 +1,385 @@
+git-fsck(1)
+===========
+
+名稱
+--
+git-fsck - 驗證資料庫中物件的連線性和有效性
+
+
+概要
+--
+[verse]
+'git fsck' [--tags] [--root] [--unreachable] [--cache] [--no-reflogs]
+ [--[no-]full] [--strict] [--verbose] [--lost-found]
+ [--[no-]dangling] [--[no-]progress] [--connectivity-only]
+ [--[no-]name-objects] [--[no-]references] [<物件>...]
+
+描述
+--
+驗證資料庫中的物件的連線性和有效性。
+
+選項
+--
+<物件>::
+	一個要作為不可及性追蹤的頭的物件。
++
+如果沒有給出物件，'git fsck' 預設使用索引檔案、`refs` 名稱空間中的所有 SHA-1 參照，以及所有參照日誌（除非 --no-reflogs 選項被給出）作為頭。
+
+--unreachable::
+	印出存在但不能從任何參考節點到達的物件。
+
+--dangling::
+--no-dangling::
+	印出存在但從未「直接」使用的物件（預設）。`--no-dangling` 可用來省略此資訊。
+
+--root::
+	報告根節點。
+
+--tags::
+	報告標籤。
+
+--cache::
+	考慮將索引中記錄的任何物件也作為不可達性追蹤的頭節點。
+
+--no-reflogs::
+	不認為那些只被參照日誌中的項目引用的提交是可以達到的。這個選項只是為了搜尋那些曾經在參照中，但現在不在了，但仍在那個相應參照日誌中的提交。
+
+--full::
+	不僅檢查 GIT_OBJECT_DIRECTORY ($GIT_DIR/objects) 中的物件，還檢查 GIT_ALTERNATE_OBJECT_DIRECTORIES 或 $GIT_DIR/objects/info/alternates 中列出的備用物件庫中的物件，以及 $GIT_DIR/objects/pack 和備用物件庫中相應 pack 子目錄中的打包 Git 檔案。這現在是預設的；您可以用 --no-full 關閉它。
+
+--connectivity-only::
+	只檢查可達物件的連線性，確保可達標籤、提交或目錄樹所引用的任何物件都存在。這樣可以完全避免讀取 blobs，從而加快操作速度（儘管它仍然會檢查被引用的 blobs 是否存在）。這將檢測提交和樹的損壞，但不做任何語義檢查（例如，格式錯誤）。blob 物件中的損壞將完全不會被檢測到。
++
+無法到達的標籤、提交和樹也會被存取，以找到懸空歷史片段的頂端。如果您不關心這個輸出並想進一步加快它的速度，請使用 `--no-dangling`。
+
+--strict::
+	啟用更嚴格的檢查，也就是要捕捉到檔案模式記錄有 g+w 位設定，而該檔案是由舊版 Git 所建立的。現有的儲存庫，包括 Linux 核心、Git 本身以及稀疏儲存庫，都包含會觸發此檢查的舊物件，但建議對新專案啟用此旗標。
+
+--verbose::
+	要健談。
+
+--lost-found::
+	將懸空物件寫入 .git/lost-found/commit/ 或 .git/lost-found/other/，視其型別而定。若物件為 blob，則將其內容寫入檔案，而非其物件名稱。
+
+--name-objects::
+	當顯示可達物件的名稱時，除了 SHA-1外，還顯示描述 *如何* 可達的名稱，與 linkgit:git-rev-parse[1] 相容，例如，`HEAD@{1234567890}~25^2:src/`。
+
+--progress::
+--no-progress::
+	除非指定 --no-progress 或 --verbose，否則當標準錯誤流連線到終端機時，預設情況下會報告進度狀態。--progress 即使標準錯誤流沒有指向終端機，也會強制顯示進度狀態。
+
+--references::
+--no-references::
+	控制是否透過 'git refs verify' 檢查參照資料庫的一致性。詳見 linkgit:git-refs[1]。預設會檢查參照資料庫。
+
+組態
+--
+
+本節中此行之下的內容皆為從 linkgit:git-config[1] 文件中有選擇性地摘錄。其內容與該處相同：
+[]
+
+fsck.<msg-id>::
+	執行 fsck 時，Git 可能發現舊資料中的問題。目前版本的 Git 不會產生這些資料，設定了 `transfer.fsckObjects` 時也不會透過網路傳輸它們。此功能用於處理包含這類資料的舊儲存庫。
++
+linkgit:git-fsck[1] 讀取 `fsck.<msg-id>` 設定。要允許其他人推送這類資料，請改為設定 `receive.fsck.<msg-id>`。要拓製或抓取這類資料，請設定 `fetch.fsck.<msg-id>`。
++
+下文為簡潔起見只討論 `fsck.*`，同樣的說明也適用於相應的 `receive.fsck.*` 和 `fetch.fsck.*` 變數。
++
+與 `color.ui` 和 `core.editor` 等變數不同，未設定 `receive.fsck.<msg-id>` 或 `fetch.fsck.<msg-id>` 時，不會改用 `fsck.<msg-id>`。要在不同操作中套用相同的 fsck 設定，必須將三者都設為相同的值。
++
+設定 `fsck.<msg-id>` 可將錯誤改為警告，反之亦然。組態項目寫作 `fsck.<msg-id>`，其中 `<msg-id>` 是 fsck 訊息 ID，值可取 `error`、`warn` 或 `ignore`。fsck 會在錯誤或警告前加上訊息 ID。例如，看到「missingEmail: invalid author/committer line - missing email」時，設定 `fsck.missingEmail = ignore` 就可忽略該問題。
++
+通常最好透過 `fsck.skipList` 逐一列出已知有問題的物件。如果改為忽略這些物件共有的某類錯誤，日後新出現的同類錯誤也會被漏掉。
++
+如果組態鍵 `fsck.<msg-id>` 中的訊息 ID 無法辨識，fsck 會中止。對於 `receive.fsck.<msg-id>` 和 `fetch.fsck.<msg-id>` 中無法辨識的訊息 ID，Git 只會發出警告。
++
+`<msg-id>` 支援的值見 linkgit:git-fsck[1] 的 `FSCK 資訊` 一節。
+
+
+fsck.skipList::
+	指定一個檔案，列出已知有非致命問題且應跳過的物件名稱，每行一個完整的 SHA-1。自 Git 2.20 起，可使用 '#' 註解、空行與行首行尾空白。更早的版本要求每行只有一個 SHA-1，否則會回報錯誤。
++
+如果某個已有專案的早期提交含有可以安全忽略的問題，例如提交者郵件地址無效，此功能可以讓 Git 接受該專案。此設定無法跳過內容損毀的物件。
++
+與 `fsck.<msg-id>` 一樣，此變數也有對應的 `receive.fsck.skipList` 和 `fetch.fsck.skipList` 兩種形式。
++
+與 `color.ui` 和 `core.editor` 等變數不同，未設定 `receive.fsck.skipList` 或 `fetch.fsck.skipList` 時，不會改用 `fsck.skipList`。要在不同操作中套用相同的 fsck 設定，必須將三者都設為相同的值。
++
+早於 2.20 的 Git 文件曾建議先將物件名稱清單排序，但並未要求特定順序。舊版 Git 讀取清單時會記錄它是否已排序，內部執行二分搜尋時就能利用這項資訊節省一些工作。除非清單極長，否則不值得預先排序。自 Git 2.20 起已改用雜湊表，不再需要排序。
+[]
+
+討論
+--
+
+git-fsck 測試 SHA-1和一般物件的正確性，並對結果的可及性和其他一切進行全面追蹤。它印出它發現的任何損壞（缺失或壞的物件），如果您使用 `--unreachable` 旗標，它也會印出存在但從任何指定的頭部節點（或預設集，如上所述）無法到達的物件。
+
+任何損壞的物件，您將不得不在備份或其他檔案中找到（也就是說，您可以直接刪除它們，並與其他網站做一個 'rsync'，希望別人擁有您損壞的物件）。
+
+如果 core.commitGraph 為真，提交的圖形檔案也將用 'git commit-graph verify' 來檢查。見 linkgit:git-commit-graph[1]。
+
+提取的診斷
+-----
+
+無法到達 <型別> <物件> 的問題::
+	<type> 物件 <object> 實際上並未在任何看到的樹或提交中直接或間接被參照。這可能表示還有另一個根節點未指定，或是樹狀物件已損毀。若您並未遺漏根節點，那麼就刪除那些不可達的節點吧，因為它們無法被使用。
+
+缺少 <型別> <物件>::
+	<型別> 物件 <object>，被提及但不存在於資料庫中。
+
+懸空的 <型別> <物件>::
+	<type> 物件 <object> 存在於資料庫中，但從未「直接」使用。懸空提交可能是一個根節點。
+
+雜湊值不比對 <物件>::
+	資料庫中有一個物件的雜湊值與物件資料庫的值不一致。這表明一個嚴重的資料完整性問題。
+
+
+FSCK 資訊
+-------
+
+以下列出 `git fsck` 偵測的錯誤類型及其含義，並包含預設嚴重程度。除了標記為「(FATAL)」的錯誤外，其他錯誤的嚴重程度可透過設定對應的 `fsck.<msg-id>` 組態變數來調整。
+
+`badDate`::
+	(ERROR) 作者/提交者行中的日期格式無效。
+
+`badDateOverflow`::
+	(ERROR) 作者/提交者行中的日期值無效。
+
+`badEmail`::
+	(ERROR) 作者/提交者行中的電子郵件格式無效。
+
+`badFilemode`::
+	(INFO) 樹狀物件包含一個錯誤的檔案模式項目。
+
+`badGpgsig`::
+	(ERROR) 標籤包含不良（被截斷）的簽名標頭（例如 `gpgsig`）。
+
+`badHeadTarget`::
+	（錯誤）`HEAD` 是符號參照，但其目標不是分支。
+
+`badHeaderContinuation`::
+	(ERROR) 延續頭（例如 `gpgsig` 的延續行）被意外截斷。
+
+`badName`::
+	(ERROR) 作者/提交者名稱為空。
+
+`badObjectSha1`::
+	(ERROR) 物件的雜湊值有誤。
+
+`badPackedRefEntry`::
+	(ERROR) 「packed-refs」 檔案包含無效項目。
+
+`badPackedRefHeader`::
+	(ERROR) 檔案「packed-refs」包含無效的標頭。
+
+`badParentSha1`::
+	(ERROR) 提交物件包含錯誤的父 sha1。
+
+`badRefContent`::
+	(ERROR) ref 的內容有誤。
+
+`badRefFiletype`::
+	(ERROR) ref 的檔案型別錯誤。
+
+`badRefName`::
+	(ERROR) ref 的格式無效。
+
+`badRefOid`::
+	（錯誤）參照指向無效的物件 ID。
+
+`badReferentName`::
+	(ERROR) 符號參照的參照名稱無效。
+
+`badReftableTableName`::
+	(WARN) reftable 表的名稱無效。
+
+`badTagName`::
+	(INFO) 標籤的格式無效。
+
+`badTimezone`::
+	(ERROR) 在作者/提交者行中發現無效時區。
+
+`badTree`::
+	(ERROR) 樹狀物件無法解析。
+
+`badTreeSha1`::
+	(ERROR) 樹狀物件的格式無效。
+
+`badType`::
+	(ERROR) 發現無效的物件型別。
+
+`duplicateEntries`::
+	(ERROR) 樹狀物件包含重複的檔案項目。
+
+`emptyName`::
+	(WARN) 路徑包含空名稱。
+
+`emptyPackedRefsFile`::
+	(INFO)「packed-refs」檔案為空。若看到這項錯誤，請向 git@vger.kernel.org 郵遞論壇回報。只有非常早期的 Git 版本才會建立這樣的空檔案，未來可能會採取更嚴格的檢查。
+
+`extraHeaderEntry`::
+	(IGNORE) 在 `tagger` 之後發現額外頭資訊。
+
+`fullPathname`::
+	(WARN) 路徑包含以 "/" 開頭的完整路徑。
+
+`gitattributesBlob`::
+	(ERROR) 在 `.gitattributes` 位置發現了非 blob 物件。
+
+`gitattributesLarge`::
+	(ERROR) `.gitattributes` blob 過大。
+
+`gitattributesLineLength`::
+	(ERROR) `.gitattributes` blob 包含過長的行。
+
+`gitattributesMissing`::
+	(ERROR) 無法讀取 `.gitattributes` blob。
+
+`gitattributesSymlink`::
+	(INFO) `.gitattributes` 是一個符號連結。
+
+`gitignoreSymlink`::
+	(INFO) `.gitignore` 是一個符號連結。
+
+`gitmodulesBlob`::
+	(ERROR) 在 `.gitmodules` 位置發現了非 blob 物件。
+
+`gitmodulesLarge`::
+	(ERROR) `.gitmodules` 檔案過大，無法解析。
+
+`gitmodulesMissing`::
+	(ERROR) 無法讀取 `.gitmodules` blob。
+
+`gitmodulesName`::
+	(ERROR) 子模組名稱無效。
+
+`gitmodulesParse`::
+	(INFO) 無法解析 `.gitmodules` blob。
+
+`gitmodulesPath`::
+	(ERROR) `.gitmodules` 路徑無效。
+
+`gitmodulesSymlink`::
+	(ERROR) `.gitmodules` 是一個符號連結。
+
+`gitmodulesUpdate`::
+	(ERROR) 發現無效的子模組更新設定。
+
+`gitmodulesUrl`::
+	(ERROR) 發現無效的子模組 URL。
+
+`hasDot`::
+	(WARN) 樹狀物件包含名為 `.` 的項目。
+
+`hasDotdot`::
+	(WARN) 樹狀物件包含名為 `..` 的項目。
+
+`hasDotgit`::
+	(WARN) 樹狀物件包含名為 `.git` 的項目。
+
+`largePathname`::
+	(WARN) 樹狀物件包含路徑名非常長的項目。如果 `fsck.largePathname` 的值包含冒號，則會將該值用作允許的最大長度（例如，"warn:10" 會對任何長度為 11 位元組或以上的路徑元件發出警告）。預設值為 4096。
+
+`mailmapSymlink`::
+	(INFO) `.mailmap` 是一個符號連結。
+
+`missingAuthor`::
+	(ERROR) 缺少作者。
+
+`missingCommitter`::
+	(ERROR) 缺少提交者。
+
+`missingEmail`::
+	(ERROR) 作者/提交者行中缺少電子郵件地址。
+
+`missingNameBeforeEmail`::
+	(ERROR) 作者/提交者行中在電子郵件地址前缺少名稱。
+
+`missingObject`::
+	(ERROR) 標籤物件中缺少 `object` 行。
+
+`missingSpaceBeforeDate`::
+	(ERROR) 作者/提交者行中在日期前缺少空格。
+
+`missingSpaceBeforeEmail`::
+	(ERROR) 作者/提交者行中在電子郵件地址前缺少空格。
+
+`missingTag`::
+	(ERROR) 標籤物件在 `type` 行之後意外結束。
+
+`missingTagEntry`::
+	(ERROR) 標籤物件中缺少 `tag` 行。
+
+`missingTaggerEntry`::
+	(INFO) 標籤物件中缺少 `tagger` 行。
+
+`missingTree`::
+	(ERROR) 提交物件中缺少 `tree` 行。
+
+`missingType`::
+	(ERROR) 標籤物件的 `type` 行上的型別值無效。
+
+`missingTypeEntry`::
+	(ERROR) 標籤物件中缺少 `type` 行。
+
+`multipleAuthors`::
+	(ERROR) 在提交中發現多條作者行。
+
+`nulInCommit`::
+	(WARN) 在提交物件正文中發現 NUL 位元組。
+
+`nulInHeader`::
+	(FATAL) 物件頭中存在 NUL 位元組。
+
+`nullSha1`::
+	(WARN) 樹狀物件包含指向空 sha1 的項目。
+
+`packedRefEntryNotTerminated`::
+	(ERROR) 檔案「packed-refs」包含未以換行字元結尾的項目。
+
+`packedRefUnsorted`::
+	(ERROR) 「packed-refs」 檔案未排序。
+
+`refMissingNewline`::
+	(INFO) 存在一個不以換行字元（LF）結尾的鬆散 ref。由於有效的 Git 實作從不會建立這樣的鬆散 ref 檔案，它未來可能會變成錯誤。如果您看到此錯誤，請向 git@vger.kernel.org 郵遞論壇報告，因為我們需要知道是哪些工具建立了這種檔案。
+
+`symlinkRef`::
+	(資訊) 符號連結被用作 symref。若您看到此錯誤，請向 git@vger.kernel.org 郵件清單回報，因為我們正在評估移除將符號連結建立為 symref 的支援之可行性。
+
+`symrefTargetIsNotARef`::
+	[INFO] 符號參照的目標既不指向根參照，也不指向以「refs/」開頭的參照。雖然我們允許使用 `git symbolic-ref` 建立指向「ref」之外目標的符號參照，但未來可能會收緊此規則。若您看到此錯誤，請向 git@vger.kernel.org 郵件清單回報，因為我們需要知道哪些工具建立了此類檔案。
+
+`trailingRefContent`::
+	[INFO] 一個鬆散參照包含尾隨內容。由於有效的 Git 實作從未建立過此類鬆散參照檔案，未來這可能會變成錯誤。若您看到此錯誤，請向 git@vger.kernel.org 郵件清單回報，因為我們需要知道是哪些工具建立了此檔案。
+
+`treeNotSorted`::
+	(ERROR) 樹狀物件未正確排序。
+
+`unknownType`::
+	(ERROR) 發現未知的物件型別。
+
+`unterminatedHeader`::
+	(FATAL) 物件標頭缺少行尾符號。
+
+`zeroPaddedDate`::
+	(ERROR) 在作者/提交者行中發現了帶前導零的日期。
+
+`zeroPaddedFilemode`::
+	(WARN) 在樹狀物件中發現了帶前導零填充的檔案模式。
+[]
+
+
+環境變數
+----
+
+GIT_OBJECT_DIRECTORY::
+	用來指定物件資料庫的根（通常是 $GIT_DIR/objects）
+
+GIT_INDEX_FILE::
+	用來指定索引的索引檔案
+
+GIT_ALTERNATE_OBJECT_DIRECTORIES::
+	用來指定額外的物件資料庫根（通常不設定）
+
+GIT
+---
+linkgit:git[1] 套件的一部分

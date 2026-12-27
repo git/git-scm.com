@@ -1,0 +1,90 @@
+git-patch-id(1)
+===============
+
+名稱
+--
+git-patch-id - 計算修補檔的唯一 ID
+
+概要
+--
+[synopsis]
+git patch-id [--stable | --unstable | --verbatim]
+
+描述
+--
+從標準輸入讀取修補檔並計算其雜湊值。
+
+"修補檔ID" 只不過是一個與修補檔相關的檔案差異的 SHA-1 之和，行號被忽略。因此，它是 "相當穩定的"，但同時也是相當獨特的，也就是說，兩個具有相同 "修補檔ID" 的修補檔幾乎可以保證是同一個東西。
+
+這個命令的主要用途是尋找可能的重複提交。
+
+處理 `git diff-tree --patch` 的輸出時，會利用修補檔以提交物件名稱為前綴這一特性，輸出兩個 40 位元組的十六進位字串。第一個字串為修補檔 ID，第二個字串為提交 ID。這可用來為一組或範圍內的提交建立從修補檔 ID 到提交 ID 的對映。
+
+選項
+--
+
+`--verbatim`::
+	按輸入原樣計算修補檔 ID，保留所有空白字元。隱含 `--stable`，不能與 `--unstable` 一起使用。
++
+如果 `patchid.verbatim` 為真，這是預設的。
+
+`--stable`::
+	使用一個 "穩定的" 雜湊值之和作為修補檔 ID。有了這個選項：
++
+--
+- 改變修補檔中各檔案差異的順序不會影響修補檔 ID。特別是，使用不同的 `-O<排序檔案>` 設定比較相同的兩棵樹，所得兩個修補檔的 ID 相同，因此可以用該 ID 作為鍵，索引有關兩棵樹之間改動的元資訊。
+
+- 即使差異輸出未使用 `-O<排序檔案>`，結果也與 Git 1.9 及更早版本產生的值以及設定為使用「不穩定」雜湊時產生的值（見下文 `--unstable`）不同。因此，已有資料庫中儲存的這些不穩定或舊版修補檔 ID 無法繼續使用。
+
+- 修補檔中的所有空白皆被忽略，且不會影響雜湊值。
+--
++
+若 `patchid.stable` 設為 `true`，則預設採用此值。
+
+`--unstable`::
+	使用「不穩定」雜湊值作為修補檔 ID。啟用此選項時，產生的結果與 Git 1.9 及更早版本所產生的修補檔 ID 值相容，且會忽略空白。若您的資料庫中已儲存由 Git 1.9 及更早版本產生的修補檔 ID（且不處理重新排序的修補檔），您可能希望使用此選項。
++
+這是預設設定。
+
+範例
+--
+
+linkgit:git-cherry[1] 顯示分支中哪些提交在某個上游分支中有修補檔 ID 等價的提交。但它只告訴您這樣的提交是否存在。如果您想知道上游中對應的提交呢？我們可以使用此命令在您的分支和上游分支之間建立對映：
+
+----
+#!/bin/sh
+
+upstream="$1"
+branch="$2"
+test -z "$branch" && branch=HEAD
+limit="$3"
+if test -n "$limit"
+then
+    tail_opts="$limit".."$upstream"
+else
+    since=$(git log --format=%aI "$upstream".."$branch" | tail -1)
+    tail_opts=--since="$since"' '"$upstream"
+fi
+for_branch=$(mktemp)
+for_upstream=$(mktemp)
+
+git rev-list --no-merges "$upstream".."$branch" |
+    git diff-tree --patch --stdin |
+    git patch-id  --stable | sort >"$for_branch"
+git rev-list --no-merges $tail_opts |
+    git diff-tree --patch --stdin |
+    git patch-id  --stable | sort >"$for_upstream"
+join -a1 "$for_branch" "$for_upstream" | cut -d' ' -f2,3
+rm "$for_branch"
+rm "$for_upstream"
+----
+
+現在第一欄顯示您所在分支的提交；若有修補檔 ID 相同的提交，則顯示在第二欄。
+
+另請參見
+----
+linkgit:git-cherry[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

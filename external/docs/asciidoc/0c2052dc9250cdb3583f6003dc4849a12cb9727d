@@ -1,0 +1,216 @@
+git-imap-send(1)
+================
+
+名稱
+--
+git-imap-send - 從標準輸入流中向 IMAP 資料夾傳送修補檔集
+
+
+概要
+--
+[synopsis]
+git imap-send [-v] [-q] [--[no-]curl] [--[no-]draft] [(--folder|-f) <資料夾>]
+git imap-send --list
+
+
+描述
+--
+此命令會將由 `git format-patch` 產生的信箱上傳至 IMAP 的暫存資料夾。這使得在使用無法直接讀取信箱檔案的郵件使用者端時，能夠將修補檔作為電子郵件發送。此命令也適用於任何一般信箱，只要其中的電子郵件依序包含 `From`、`Date` 和 `Subject` 欄位即可。
+
+典型的用法是這樣的：
+
+----
+$ git format-patch --signoff --stdout --attach origin | git imap-send
+----
+
+
+選項
+--
+
+`-v`::
+`--verbose`::
+	顯示詳細輸出。
+
+`-q`::
+`--quiet`::
+	靜默執行。
+
+`-f <資料夾>`::
+`--folder=<資料夾>`::
+	指定要儲存郵件的資料夾。例如：`--folder=[Gmail]/Drafts` 或 `-f INBOX/Drafts`。
+
+`--curl`::
+	使用 libcurl 與 IMAP 伺服器通訊，除非透過隧道進入。如果 Git 在建置時沒有設定 USE_CURL_FOR_IMAP_SEND 選項，則會被忽略。
+
+`--no-curl`::
+	使用 Git 內建的 IMAP 函式庫與 IMAP 伺服器通訊，而非使用 libcurl。若 Git 以 NO_OPENSSL 選項編譯，則此設定將被忽略。
+
+`--draft`::
+`--no-draft`::
+	為上傳的郵件設定 IMAP 的 `\Draft` 旗標。預設為 `--no-draft`。
++
+若使用 libcurl，`--draft` 需要 8.13.0 或更新版本。舊版 libcurl 仍可上傳郵件，但無法設定該旗標。
+
+`--list`::
+	執行 IMAP LIST 命令以輸出所有現有資料夾的清單。
+
+組態
+--
+
+要使用該工具，`imap.folder` 和 `imap.tunnel` 或 `imap.host` 必須被設為適當的值。
+
+本節中此行之上的內容皆未包含在 linkgit:git-config[1] 文件中。下列內容與該處內容相同：
+[]
+
+`imap.folder`::
+	指定郵件要存入的資料夾，通常是草稿資料夾，例如 `INBOX.Drafts`、`INBOX/Drafts` 或 `[Gmail]/Drafts`。必須指定要操作的 IMAP 資料夾；沒有指定 `--folder` 選項時，就使用這個組態變數的值。
+
+`imap.tunnel`::
+	指定用來建立 IMAP 伺服器通道的命令。Git 會透過管線將 IMAP 命令交給它傳送，無須直接連線到伺服器。未設定 `imap.host` 時，必須指定此項。
+
+`imap.host`::
+	識別伺服器的 URL。未加密的連線使用 `imap://` 前綴，加密連線使用 `imaps://` 前綴。若已設定 `imap.tunnel`，則忽略此項，否則必須指定。
+
+`imap.user`::
+	登入伺服器時使用的使用者名稱。
+
+`imap.pass`::
+	登入伺服器時使用的密碼。
+
+`imap.port`::
+	指定要連線到伺服器的哪個連接埠，值須為整數。`imap://` 預設為 143，`imaps://` 預設為 993。若已設定 `imap.tunnel`，則忽略此項。
+
+`imap.sslverify`::
+	控制是否驗證 SSL/TLS 連線使用的伺服器憑證。預設為 `true`。若已設定 `imap.tunnel`，則忽略此項。
+
+`imap.preformattedHTML`::
+	控制寄送修補檔時是否採用 HTML 編碼。使用 HTML 編碼的修補檔會以 `<pre>` 標籤包住，內容類型為 text/html。啟用此選項後，Thunderbird 反而會以固定格式的純文字郵件（format=fixed）寄送修補檔。預設為 `false`。
+
+`imap.authMethod`::
+	指定向 IMAP 伺服器驗證身分的方式。如果編譯 Git 時啟用 NO_CURL、curl 版本早於 7.34.0，或是以 `--no-curl` 選項執行 `git-imap-send`，則僅支援 `PLAIN`、`CRAM-MD5`、`OAUTHBEARER` 與 `XOAUTH2`。若未設定，`git imap-send` 會使用基本的 IMAP 明文 `LOGIN` 命令。
+[]
+
+獲取可用資料夾清單
+---------
+
+若要將郵件傳送至特定資料夾，您必須知道該資料夾在您的信箱中的正確名稱。各樣郵件用戶端所顯示的「Junk」、「Trash」等名稱，未必是您的郵件服務提供者伺服器上實際儲存的資料夾名稱。
+
+要獲得可供 `git imap-send` 使用的正確資料夾名，可以執行 `git imap-send --list`。這會顯示一個有效資料夾名稱清單。在 Gmail 帳號上執行時，輸出示例如下：
+
+.........................
+* LIST (\HasNoChildren) "/" "INBOX"
+* LIST (\HasChildren \Noselect) "/" "[Gmail]"
+* LIST (\All \HasNoChildren) "/" "[Gmail]/All Mail"
+* LIST (\Drafts \HasNoChildren) "/" "[Gmail]/Drafts"
+* LIST (\HasNoChildren \Important) "/" "[Gmail]/Important"
+* LIST (\HasNoChildren \Sent) "/" "[Gmail]/Sent Mail"
+* LIST (\HasNoChildren \Junk) "/" "[Gmail]/Spam"
+* LIST (\Flagged \HasNoChildren) "/" "[Gmail]/Starred"
+* LIST (\HasNoChildren \Trash) "/" "[Gmail]/Trash"
+.........................
+
+這裡可以看出，「Junk」 資料夾的正確名稱是 `[Gmail]/Spam`，「Trash」 資料夾的正確名稱是 `[Gmail]/Trash`。其他資料夾也可以用同樣的方法確定。
+
+範例
+--
+使用隧道模式：
+
+..........................
+[imap]
+    folder = "INBOX.Drafts"
+    tunnel = "ssh -q -C user@example.com /usr/bin/imapd ./Maildir 2> /dev/null"
+..........................
+
+使用直接模式：
+
+.........................
+[imap]
+    folder = "INBOX.Drafts"
+    host = imap://imap.example.com
+    user = bob
+    pass = p4ssw0rd
+.........................
+
+使用 SSL 的直接模式：
+
+.........................
+[imap]
+    folder = "INBOX.Drafts"
+    host = imaps://imap.example.com
+    user = bob
+    pass = p4ssw0rd
+    port = 123
+    ; sslVerify = false
+.........................
+
+
+[NOTE]
+在排除故障時，如果你懷疑連線有問題的原因是你在試圖建立（或已經建立）的私人伺服器 `example.com` 上使用的證書可能沒有被正確驗證，你可能想使用 `sslVerify=false`。
+
+使用 Gmail 的 IMAP 介面：
+
+----
+[imap]
+    folder = "[Gmail]/Drafts"
+    host = imaps://imap.gmail.com
+    user = user@gmail.com
+    port = 993
+----
+
+Gmail 不允許使用您的常規密碼執行 `git imap-send`。若您的 Gmail 帳號已設定多因素驗證，可產生一個供 `git imap-send` 使用的應用程式專用密碼。請造訪 https://security.google.com/settings/security/apppasswords 以建立該密碼。或者，也可使用下文所述的 OAuth2.0 驗證。
+
+[NOTE]
+若出現「Folder doesn't exist」錯誤，可能需要改用 `folder = "[Google Mail]/Drafts"`。您也可以執行 `git imap-send --list`，列出可用的資料夾。
+
+[NOTE]
+如果你的 Gmail 帳號語言設定非英文，「Drafts」資料夾的名稱將會在地化。
+
+如果你想使用基於 OAuth2.0 的驗證，可以在設定中指定 `OAUTHBEARER` 或 `XOAUTH2` 機制。它比使用應用專用密碼更安全，也不強制要求啟用多因素驗證。使用這種驗證時，你需要用 OAuth2.0 access token 代替密碼。
+
+----
+[imap]
+    folder = "[Gmail]/Drafts"
+    host = imaps://imap.gmail.com
+    user = user@gmail.com
+    port = 993
+    authmethod = OAUTHBEARER
+----
+
+使用 Outlook 的 IMAP 介面：
+
+與 Gmail 不同，Outlook 只支援基於 OAuth2.0 的驗證，並且僅支援 `XOAUTH2` 這一機制。
+
+----
+[imap]
+    folder = "Drafts"
+    host = imaps://outlook.office365.com
+    user = user@outlook.com
+    port = 993
+    authmethod = XOAUTH2
+----
+
+一旦準備好傳送提交，請執行以下命令：
+
+----
+$ git format-patch --cover-letter -M --stdout origin/master | git imap-send
+----
+
+只要確保停用電子郵件用戶端的換行功能（Gmail 的網路介面無論如何都會換行，所以您需要使用真正的 IMAP 用戶端）。
+
+如果您使用的是 OAuth2.0 驗證，使用 credential helper 產生 token 會更方便。linkgit:git-send-email[1] 中建議的 credential helper 同樣可以用於 `git imap-send`。
+
+小心
+--
+您仍須自行確保電子郵件程式所發送的郵件符合專案標準。許多專案不喜附帶修補檔。部分郵件代理會將修補檔轉換（例如換行、以 format=flowed 格式傳送），導致其失效。若未檢查此點，您將收到憤怒的責罵信。
+
+尤其是Thunderbird，眾所周知，它存在問題。 Thunderbird
+使用者可能希望存取這個網頁以瞭解更多資訊：
+  https://kb.mozillazine.org/Plain_text_e-mail_-_Thunderbird#Completely_plain_email
+
+另請參見
+----
+linkgit:git-format-patch[1]、linkgit:git-send-email[1]、`mbox`(5)
+
+GIT
+---
+linkgit:git[1] 套件的一部分

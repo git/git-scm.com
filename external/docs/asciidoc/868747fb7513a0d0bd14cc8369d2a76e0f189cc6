@@ -1,0 +1,554 @@
+git-p4(1)
+=========
+
+名稱
+--
+git-p4 - 從 Perforce 儲存庫匯入變更，或將變更提交回 Perforce 儲存庫
+
+
+概要
+--
+[verse]
+'git p4 clone' [<同步選項>] [<拓製選項>] <p4 depot path>...
+'git p4 sync' [<同步選項>] [<p4 depot path>...]
+'git p4 rebase'
+'git p4 submit' [<提交選項>] [<主分支名稱>]
+
+
+描述
+--
+該命令提供了一種使用 Git 與 p4 儲存庫互動的方法。
+
+使用 'git p4 clone' 從現有的 p4 儲存庫建立一個新的 Git 儲存庫，並賦予它一個或多個 p4 儲存庫路徑。使用 'git p4 sync' 從 p4 變更中納入新提交。 'sync' 命令也可用於納入來自其他 p4 儲存庫路徑的新分支。使用 'git p4 submit' 將 Git 變動提交回 p4。 'git p4 rebase' 命令在同步的基礎上，將目前分支重定基底到更新後的 p4 遠端分支上。
+
+
+範例
+--
+* 拓製儲存庫：
++
+------------
+$ git p4 clone //depot/path/project
+------------
+
+* 在新建立的 Git 儲存庫中做一些工作：
++
+------------
+$ cd project
+$ vi foo.h
+$ git commit -a -m "edited foo.h"
+------------
+
+* 用 p4 的最新變更更新 Git 儲存庫，並將您的工作重新整合到其上：
++
+------------
+$ git p4 rebase
+------------
+
+* 將您的提交送回 p4：
++
+------------
+$ git p4 submit
+------------
+
+
+命令
+--
+
+拓製（clone）
+~~~~~~~~~
+一般來說，'git p4 clone' 用於從現有的 p4 儲存庫建立一個新的 Git 目錄：
+
+------------
+$ git p4 clone //depot/path/project
+------------
+就像這樣：
+
+1. 在名為 'project' 的子目錄下建立一個空的 Git 儲存庫。
++
+2. 從指定的 p4 儲存庫路徑匯入頭修訂版的全部內容到 Git 分支 'refs/remotes/p4/master' 中的一次提交。
++
+3. 建立本機分支「master」自該遠端，並將其切換至工作樹。
+
+要在 Git 中重現整個 p4 歷史，請在儲存庫路徑上使用 '@all' 修飾符：
+
+------------
+$ git p4 clone //depot/path/project@all
+------------
+
+
+同步（sync）
+~~~~~~~~
+隨著 p4 儲存庫開發持續進行，這些變更可透過以下方式納入 Git 儲存庫：
+
+------------
+$ git p4 sync
+------------
+
+此命令會搜尋 p4 中的新增變更，並將其匯入為 Git 提交。
+
+P4 儲存庫也可以使用 'git p4 sync' 新增到現有的 Git 儲存庫中：
+
+------------
+$ mkdir repo-git
+$ cd repo-git
+$ git init
+$ git p4 sync //path/in/your/perforce/depot
+------------
+
+將指定的儲存庫匯入現有 Git 儲存庫中的 'refs/remotes/p4/master'。可以使用 `--branch` 選項為 p4 內容指定不同的分支。
+
+如果 Git 儲存庫包含分支 'refs/remotes/origin/p4'，那麼在 'git p4 sync' 過程中，這些分支將首先被獲取和查閱。由於直接從 p4 匯入要比從 Git 遠端拉取更改慢得多，這在多開發人員環境中非常有用。
+
+有多個分支時，'git p4 sync' 會自動使用 <<BRANCH_DETECTION,分支檢測>> 演算法，嘗試將新變更分配給正確的分支。若只想更新單一分支，可改用 `--branch` 指定該分支。
+
+
+重定基底（rebase）
+~~~~~~~~~~~~
+常見的工作模式是從 p4 儲存庫獲取最新的修改，然後與本機未提交的修改合併。通常情況下，p4 儲存庫是所有程式碼的最終位置，因此使用 rebase 工作流程是合理的。該命令先執行 'git p4 sync'，然後再執行 'git rebase'，將本機提交移至 p4 更新的改動之上。
+
+------------
+$ git p4 rebase
+------------
+
+
+提交至 Perforce（submit）
+~~~~~~~~~~~~~~~~~~~~
+將 Git 儲存庫中的變更提交回 p4 儲存庫需要一個獨立的 p4 用戶端工作區。這必須透過 `P4CLIENT` 環境變數或 Git 組態變數 'git-p4.client' 來指定。p4 用戶端必須存在，但若用戶端根目錄尚未存在，則會建立並填入該根目錄。
+
+要提交目前 Git 分支中但不在 'p4/master' 分支中的所有更改，請使用：
+
+------------
+$ git p4 submit
+------------
+
+要指定目前分支以外的分支，請使用：
+
+------------
+$ git p4 submit topicbranch
+------------
+
+要指定一次提交或一系列提交，請使用：
+
+------------
+$ git p4 submit --commit <sha1>
+$ git p4 submit --commit <sha1..sha1>
+------------
+
+上游參照通常是 'refs/remotes/p4/master'，但可以使用 `--origin=` 命令列選項來覆蓋。
+
+p4 變更將以呼叫 'git p4 submit' 的使用者身分建立。`--preserve-user` 選項會根據 Git 提交的作者修改所有權。該選項需要 p4 的管理員權限，可以使用 'p4 protect' 授予。
+
+要擱置更改而不是提交，請使用 `--shelve` 和 `--update-shelve`：
+
+----
+$ git p4 submit --shelve
+$ git p4 submit --update-shelve 1234 --update-shelve 2345
+----
+
+
+取回擱置的變更（unshelve）
+~~~~~~~~~~~~~~~~~
+取回擱置變更時，會將 P4 中擱置的變更清單轉成等價的 Git 提交，放在 refs/remotes/p4-unshelved/<變更清單> 分支上。
+
+建立 Git 提交時會以目前的來源修訂版（預設為 HEAD）為基準。先根據該修訂版建立親代提交，再以親代提交為基礎建立取回擱置變更的提交。
+
+可以使用 "--origin" 選項更改原點版本。
+
+如果 refs/remotes/p4-unshelved 中的目標分支已經存在，舊分支將被重新命名。
+
+----
+$ git p4 sync
+$ git p4 unshelve 12345
+$ git show p4-unshelved/12345
+<透過 p4 對同一檔案提交更多修改>
+$ git p4 unshelve 12345
+<在 git 與 p4 重新同步之前，拒絕解除參照>
+
+----
+
+選項
+--
+
+一般選項
+~~~~
+除拓製外，所有命令都接受這些選項。
+
+--git-dir <目錄>::
+	設定 `GIT_DIR` 環境變數。參見 linkgit:git[1]。
+
+-v::
+--verbose::
+	提供更多的進度資訊。
+
+同步選項（sync）
+~~~~~~~~~~
+這些選項可用於初始 'clone' 和後續 'sync' 操作。
+
+--branch <參照>::
+	將變更匯入 <ref> 而非 refs/remotes/p4/master。若 <ref> 以 refs/ 開頭，則按原樣使用；否則，若不以 p4/ 開頭，則會新增該前綴。
++
+預設情況下，不以 refs/ 開頭的 <參照> 會被視為遠端追蹤分支的名稱（位於 refs/remotes/ 下）。此行為可透過 --import-local 選項來修改。
++
+預設 <參照> 為「master」。
++
+本範例將新的遠端「p4/proj2」匯入現有的 Git 儲存庫：
++
+----
+    $ git init
+    $ git p4 sync --branch=refs/remotes/p4/proj2 //depot/proj2
+----
+
+--detect-branches::
+	使用分支偵測演算法在 p4 中找出新路徑。演算法說明請參閱下文的 <<BRANCH_DETECTION,分支檢測>>。
+
+--changesfile <檔案>::
+	精確匯入 'file' 中列出的 p4 變更編號，每行一個。通常，’git p4‘ 會檢查目前的 p4 儲存庫狀態，並檢測出它應該匯入的變更。
+
+--silent::
+	不顯示進度資訊。
+
+--detect-labels::
+	查詢 p4 中與儲存庫路徑相關的標籤，並在 Git 中新增為標籤。作用有限，因為僅能匯入與新變更清單相關的標籤，故已棄用。
+
+--import-labels::
+	將標籤從 p4 匯入 Git。
+
+--import-local::
+	預設情況下，p4 分支儲存在 'refs/remotes/p4/' 中，linkgit:git-branch[1] 和其他命令會將其視為遠端追蹤分支。該選項會把 p4 分支放到 'refs/heads/p4/' 中。需要注意的是，今後的同步操作也必須指定 `--import-local`，這樣才能在 refs/heads 中找到 p4 分支。
+
+--max-changes <n>::
+	匯入最多 'n' 個變更，而非給定版本說明符中包含的全部變更。典型用法是將 '@all' 設為版本說明符，但接著使用 '--max-changes 1000' 來僅匯入最後 1000 個變更，而非整個修訂歷史。
+
+--changes-block-size <n>::
+	將版本說明符（例如 '@all'）轉換為具體變更編號清單時所使用的內部區塊大小。在轉換過程中，並非僅呼叫一次 'p4 changes' 即可取得完整的變更清單，而是會透過一系列 'p4 changes -m' 的呼叫，每次請求一個指定大小的變更區塊。預設的區塊大小為 500，通常已足夠使用。
+
+--keep-path::
+	檔案名稱從 p4 儲存庫路徑到 Git 的對映，預設會移除整個儲存庫路徑。使用此選項時，Git 會保留完整的 p4 儲存庫路徑。例如，路徑「//depot/main/foo/bar.c」從「//depot/main/」匯入時，會變成「foo/bar.c」。使用 `--keep-path` 時，Git 路徑則為「depot/main/foo/bar.c」。
+
+--use-client-spec::
+	依用戶端規格（client spec）找出 p4 中要處理的檔案清單。請參閱下文的 <<CLIENT_SPEC,用戶端規格>> 一節。
+
+-/ <path>::
+	拓製或同步時排除選定的儲存庫路徑。
+
+拓製選項（clone）
+~~~~~~~~~~~
+這些選項可與上述「sync」選項一併用於初始「clone」。
+
+--destination <目錄>::
+	建立 Git 儲存庫的位置。如果未提供，則使用 p4 儲存庫路徑中的最後一個元件來建立新目錄。
+
+--bare::
+	執行裸拓製。參見 linkgit:git-clone[1]。
+
+提交選項（submit）
+~~~~~~~~~~~~
+這些選項可以用於修改 'git p4 submit' 行為。
+
+--origin <提交>::
+	提交到 p4 的上游位置。預設情況下，這是可以從 `HEAD` 到達的最新 p4 提交。
+
+-M::
+	檢測重新命名。參見 linkgit:git-diff[1]。重新命名將在 p4 中使用明確的 'move' 操作來表示。沒有相應的選項來檢測複本，但移動和複本都有變數。
+
+--preserve-user::
+	在提交到 p4 之前重新授權 p4 更改。此選項需要 p4 管理員權限。
+
+--export-labels::
+	將 Git 中的標籤匯出為 p4 標籤。在 Git 中找到的標籤會套用至 Perforce 工作區。
+
+-n::
+--dry-run::
+	只顯示將提交到 p4 的提交內容；不改變 Git 或 p4 的狀態。
+
+--prepare-p4-only::
+	將提交套用至 p4 工作區，像正常提交操作一樣在 p4 中開啟、新增和刪除檔案。不發出最終的 "p4 submit"，而是印出一條關於如何手動提交或還原的資訊。該選項總是在第一次（最舊的）提交後停止。 Git 標籤不會匯出到 p4。
+
+--shelve::
+	不提交，而是建立一系列擱置的變更清單。建立每個書架後，相關檔案將被還原/刪除。如果有多個提交待處理，則會建立多個書架。
+
+--update-shelve CHANGELIST（變更清單）::
+	使用此提交更新現有的已暫存變更清單。此操作等同於使用 --shelve。若有多個已暫存變更清單，請重複此步驟。
+
+--conflict=(ask|skip|quit)::
+	將提交套用至 p4 時可能會發生衝突。當發生這種情況時，預設行為（"ask"）是提示是否跳過該提交並繼續，或者退出。該選項可用於繞過提示，自動跳過沖突提交，或在不提示的情況下放棄嘗試應用提交。
+
+--branch <分支>::
+	提交後，同步這個已命名的分支，而不是預設的 p4/master。如需詳細資訊，請參閱上文 「同步選項」 部分。
+
+--commit (<sha1>|<sha1>..<sha1>)::
+    只提交指定的提交或提交範圍，而不是目前 Git 分支中的全部變更清單。
+
+--disable-rebase::
+    在成功提交所有提交後停用自動回溯。也可以用 git-p4.disableRebase 設定。
+
+--disable-p4sync::
+    提交後，停用從 Perforce 自動同步 p4/master 的功能。意味著 --disable-rebase。也可透過 git-p4.disableP4Sync 設定。如果可能的話，與 origin/master 的同步仍會繼續。
+
+提交掛鉤
+----
+
+p4-pre-submit
+~~~~~~~~~~~~~
+
+如果存在 `p4-pre-submit` 掛鉤且可執行，則執行該掛鉤。掛鉤不需要引數，也不需要標準輸入。以非零狀態退出該指令稿會阻止 `git-p4 submit` 啟動。可以使用 `--no-verify` 命令列選項繞過它。
+
+一種使用場景是在掛鉤中執行單元測試。
+
+p4-prepare-changelist
+~~~~~~~~~~~~~~~~~~~~~
+
+`p4-prepare-changelist` 掛鉤會在預設更改清單訊息準備完成後、編輯器啟動前立即執行。它接受一個參數，即包含更改清單文字的檔案名稱。若腳本以非零狀態退出，將中止此流程。
+
+該掛鉤的目的是就地編輯訊息檔案，且不會被 `--no-verify` 選項抑制。即使設定了 `--prepare-p4-only`，也會呼叫該掛鉤。
+
+p4-changelist
+~~~~~~~~~~~~~
+
+`p4-changelist` 掛鉤會在使用者編輯更新清單資訊後執行。可以使用 `--no-verify` 選項繞過該掛鉤。該掛鉤只接受一個引數，即儲存更改清單文字的檔名。以非零狀態退出會導致命令中止。
+
+該掛鉤允許編輯更改清單檔案，並可用於將文字規範化為某種專案標準格式。還可以在檢查資訊檔案後拒絕提交。
+
+p4-post-changelist
+~~~~~~~~~~~~~~~~~~
+
+`p4-post-changelist` 掛鉤會在 P4 提交成功後被呼叫。它不需要引數，主要用於通知，不會影響 git p4 提交操作的結果。
+
+
+
+重定基底選項（rebase）
+~~~~~~~~~~~~~~
+這些選項可以用於修改 'git p4 rebase' 行為。
+
+--import-labels::
+	匯入 p4 標籤。
+
+取回擱置變更的選項（unshelve）
+~~~~~~~~~~~~~~~~~~~
+
+--origin::
+    設定用於與 P4 更新清單比較的 git refspec。預設值為 p4/master。
+
+儲存庫路徑語法
+-------
+`git p4 sync` 與 `git p4 clone` 的 p4 儲存庫路徑引數可為一個或多個以空格分隔的 p4 儲存庫路徑，末尾可選加上 p4 版本說明符：
+
+"//depot/my/project"::
+    匯入包含「#head」變更下該樹中所有檔案的一次提交。
+
+"//depot/my/project@all"::
+    為該儲存庫路徑歷史上的每次變更匯入一個提交。
+
+"//depot/my/project@1,6"::
+    只匯入變更 1 至 6。
+
+"//depot/proj1@all //depot/proj2@all"::
+    將兩個已命名儲存庫路徑中的所有更改匯入一個儲存庫。只包含這些目錄下的檔案。在 Git 中，每個 "proj1" 和 "proj2" 都沒有子目錄。指定多個儲存庫路徑時，必須使用 `--destination` 選項。每個儲存庫路徑上的修訂說明必須完全相同。如果儲存庫路徑中存在同名檔案，則 Git 會顯示該檔案最新更新版本的路徑。
+
+請參閱「p4 help revisions」以取得 p4 修訂說明符的完整語法。
+
+
+[[CLIENT_SPEC]]
+用戶端規格
+-----
+p4 用戶端規範由 'p4 client' 命令維護，除其他欄位外，它還包含一個 View，用於指定如何將儲存庫對應到用戶端儲存庫。如果給定 `--use-client-spec` 選項，或者 useClientSpec 變數為 true，'clone' 和 'sync' 命令就能查閱用戶端規範。 'git p4 clone' 後，useClientSpec 變數會自動在儲存庫組態檔中設定。這樣，以後的 'git p4 submit' 命令就能正常工作了；提交命令只查看變數，而沒有命令列選項。
+
+p4 檢視的完整語法記錄於 'p4 help views' 中。'git p4' 僅支援檢視語法的一部分。它了解多行映射、以 '+' 覆蓋、以 '-' 排除，以及空白處的雙引號。在可能的萬用字元中，'git p4' 僅處理 '...'，且僅當其位於路徑末尾時。若遇到未處理的萬用字元，'git p4' 會發出警告。
+
+重疊對映的實作存在錯誤。如果多個儲存庫路徑透過重疊對應到儲存庫中的同一位置，'git p4' 可能會選擇錯誤的路徑。如果不專門為 'git p4' 制定用戶端規範，這個問題很難解決。
+
+'git p4' 可以透過多種方式指定用戶端名稱。如果存在變數 'git-p4.client'，則優先使用。否則，將使用正常的 p4 機制來確定用戶端：環境變數 `P4CLIENT`、`P4CONFIG` 引用的檔案或本機主機名稱。
+
+
+[[BRANCH_DETECTION]]
+分支檢測
+----
+P4 並不像 Git 那樣有分支的概念。相反，P4 以目錄樹的形式組織內容，按照慣例，不同的邏輯分支位於目錄樹的不同位置。 'p4 branch' 命令用於維護目錄樹中不同區域之間的對應關係，並指示相關內容。 'git p4' 可以使用這些對映來確定分支關係。
+
+如果您有一個儲存庫，其中所有感興趣的分支都作為單一儲存庫路徑的子目錄存在，您可以在拓製或同步時使用 `--detect-branches`，讓 'git p4' 在 p4 中自動尋找子目錄，並在 Git 中產生這些分支。
+
+例如，如果 P4 儲存庫結構為：
+
+----
+//depot/main/...
+//depot/branch1/...
+----
+
+而 "p4 branch -o branch1" 顯示的 View 行看起來就像這樣：
+
+----
+//depot/main/... //depot/branch1/...
+----
+
+然後執行 'git p4 clone' 命令：
+
+----
+git p4 clone --detect-branches //depot@all
+----
+
+在 'refs/remotes/p4/' 中為 //depot/main 產生一個單獨的分支，稱為 'master'，為 //depot/branch1 產生一個分支，稱為 'depot/branch1'。
+
+然而，要能像使用分支那樣使用分支，並不需要在 p4 中建立分支。由於很難自動推斷分支關係，因此可以使用 Git 設定項目 `git-p4.branchList` 來明確指定分支關係。這是一個「source:destination」配對清單，類似簡單的 p4 分支規範，其中「source」與「destination」是 p4 儲存庫中的路徑元素。上述範例依賴於 p4 分支的存在；若沒有 p4 分支，也會產生相同結果：
+
+----
+git init depot
+cd depot
+git config git-p4.branchList main:branch1
+git p4 clone --detect-branches //depot@all .
+----
+
+
+效能
+--
+'git p4' 使用的快速匯入機制會為每次執行 'git p4 sync' 建立一個封裝檔。通常情況下，Git 垃圾回收（linkgit:git-gc[1]）會自動將其壓縮為較少的封裝檔，但明確執行 'git repack -adf' 可能會提升效能。
+
+
+組態變數
+----
+以下設定設定可用於修改 'git p4' 行為。它們都在 'git-p4' 部分。
+
+一般變數
+~~~~
+git-p4.user::
+	作為所有 p4 命令的一個選項，用 '-u <使用者>' 指定使用者。可以使用環境變數 `P4USER` 代替。
+
+git-p4.password::
+	作為所有 p4 命令的選項，用 '-P <密碼>' 指定密碼。可以使用環境變數 `P4PASS` 代替。
+
+git-p4.port::
+	作為所有 p4 命令的選項，用 '-p <埠>' 指定埠。可以使用環境變數 `P4PORT` 代替。
+
+git-p4.host::
+	主機作為所有 p4 命令的選項，以 '-h <主機>' 指定。亦可使用環境變數 `P4HOST` 代替。
+
+git-p4.client::
+	作為所有 p4 命令的選項，用 '-c <用戶端>' 指定用戶端，包括用戶端規範。
+
+git-p4.retries::
+	指定網路超時時重試 p4 命令（特別是 'p4 sync'）的次數，預設值為 3。將該值設為 0 以停用重試，或如果您的 p4 版本不支援重試（2012.2 之前）。
+
+拓製與同步的變數（clone、sync）
+~~~~~~~~~~~~~~~~~~~~
+git-p4.syncFromOrigin::
+	由於從其他 Git 儲存庫匯入提交比從 p4 匯入要快得多，因此有一種機制可以在 Git 遠端中首先找到 p4 的變更。如果在 'refs/remote/origin/p4' 下存在分支，從 p4 同步時就會使用這些分支。可以將此變數設為 'false' 以停用此行為。
+
+git-p4.branchUser::
+	分支檢測的一個階段是檢視 p4 分支，以找到要匯入的新分支。預設情況下，會檢查所有分支。該選項將搜尋範圍限制為變數中指定的單一使用者所擁有的分支。
+
+git-p4.branchList::
+	啟用分支偵測時要匯入的分支清單。每個項目應為以冒號 (:) 分隔的兩個分支名稱。本範例宣示 branchA 和 branchB 皆源自 main：
++
+-------------
+git config       git-p4.branchList main:branchA
+git config --add git-p4.branchList main:branchB
+-------------
+
+git-p4.ignoredP4Labels::
+	要忽略的 p4 標籤清單。當發現不可匯入的標籤時，該清單會自動產生。
+
+git-p4.importLabels::
+	根據 --import-labels 將 p4 標籤匯入 git。
+
+git-p4.labelImportRegexp::
+	只有比對此正規表示式的 p4 標籤才會被匯入。預設值為 '[a-zA-Z0-9_\-.]+$'。
+
+git-p4.useClientSpec::
+	依 p4 用戶端規格（client spec）辨識要處理的 p4 depot 路徑，效果等同於指定 `--use-client-spec`。請參閱上文的 <<CLIENT_SPEC,用戶端規格>> 一節。這個變數接受布林值，不接受 p4 用戶端名稱。
+
+git-p4.pathEncoding::
+	Perforce 會保留原始作業系統提供的路徑編碼。 Git 希望路徑編碼為 UTF-8。使用此設定，可以告訴 git-p4 Perforce 對路徑使用的編碼。該編碼會被用於將路徑轉碼為 UTF-8。例如，Windows 上的 Perforce 通常使用 "cp1252 "來編碼路徑名。如果在 p4 clone 請求中傳遞了這個選項，它就會在產生的新 Git 儲存庫中持續存在。
+
+git-p4.metadataDecodingStrategy::
+	Perforce 會保留特定作業系統上用戶端儲存的更新清單描述和使用者全名的編碼。而 p4v 用戶端使用的是作業系統本機編碼，因此不同使用者可能會在同一個儲存庫中以不同編碼儲存不同的更新清單描述或使用者全名。 git-p4 可以使用三種不同的解碼策略來處理 Perforce 編碼的不確定性：'passthrough'（直通）只是將原始位元組從 Perforce 傳到 git，當 Perforce 資料的編碼不是 utf-8 時，就會產生可用但編碼不正確的資料。'strict' （嚴格）要求 Perforce 資料以 utf-8 編碼，否則匯入失敗。 'fallback' （回退）會嘗試將資料解釋為 utf-8，否則會退回到使用二級編碼（預設情況下是常用的 windows 編碼 'cp-1252'），如果使用回退編碼解碼也失敗，則會跳脫上層位元組。在 python2 下，由於歷史原因，預設策略是 'passthrough'，而在 python3 下，預設策略是 'fallback'。如果選擇了 'strict'，但解碼失敗，則錯誤訊息會建議更改此組態參數作為解決方法。如果在 p4 拓製請求中傳遞此選項，則會將其持久化到產生的新 Git 儲存庫中。
+
+git-p4.metadataFallbackEncoding::
+	指定使用「fallback」策略解碼 Perforce 作者姓名與變更清單描述時所採用的後備編碼（參見 git-p4.metadataDecodingStrategy）。僅當以 utf-8 解碼失敗時，才會使用此後備編碼。此選項預設值為 cp1252，一種常見的 Windows 編碼。若將此選項傳遞至 p4 拓製請求，則會將其持久化至所產生的新 Git 儲存庫中。
+
+git-p4.largeFileSystem::
+	指定用於大型（二進位）檔案的系統。請注意，大型檔案系統不支援 `git p4 submit` 命令。目前僅實作了 Git LFS（更多資訊請見 https://git-lfs.github.com/）。下載並安裝 Git LFS 命令列擴充套件以使用此選項，並依此方式設定：
++
+-------------
+git config       git-p4.largeFileSystem GitLFS
+-------------
+
+git-p4.largeFileExtensions::
+	大檔案系統將處理清單中與檔案副檔名相符的所有檔案。副檔名前不要加 '.'。
+
+git-p4.largeFileThreshold::
+	所有未壓縮大小超過閾值的檔案都將由大檔案系統處理。預設情況下，閾值以位元組為單位。新增後綴 k、m 或 g 可更改單位。
+
+git-p4.largeFileCompressedThreshold::
+	所有壓縮大小超過閾值的檔案都將由大檔案系統處理。該選項可能會減慢拓製/同步行程。預設情況下，閾值以位元組為單位。新增後綴 k、m 或 g 可更改單位。
+
+git-p4.largeFilePush::
+	布林變數，定義是否自動將大檔案推送到伺服器。
+
+git-p4.keepEmptyCommits::
+	如果該布林選項設為 'true'，則僅包含排除檔案的更新清單將作為空提交匯入。
+
+git-p4.mapUser::
+	將 P4 使用者對應到 Git 中的名稱和電子郵件地址。使用格式如下的字串建立對映：
++
+-------------
+git config --add git-p4.mapUser "p4user = First Last <mail@address.com>"
+-------------
++
+對映將覆蓋 P4 中的任何使用者資訊。可以為多個 P4 使用者定義對映。
+
+提交至 Perforce 的變數（submit）
+~~~~~~~~~~~~~~~~~~~~~~~~
+git-p4.detectRenames::
+	檢測重新命名。參見 linkgit:git-diff[1]。可以是 true、false，也可以是 'git diff -M' 所期望的分數。
+
+git-p4.detectCopies::
+	檢測複本。參見 linkgit:git-diff[1]。可以是 true、false，也可以是 'git diff -C' 所期望的分數。
+
+git-p4.detectCopiesHarder::
+	更困難地偵測複本。參見 linkgit:git-diff[1]。布林值。
+
+git-p4.preserveUser::
+	提交時，無論誰呼叫了 'git p4 submit'，都會重新授權以反映 Git 作者。
+
+git-p4.allowMissingP4Users::
+	當 'preserveUser' 為真時，'git p4' 如果在 p4 使用者對映中找不到作者，通常就會掛掉。無論如何，該設定都會提交修改。
+
+git-p4.skipSubmitEdit::
+	在每次提交 p4 更改之前，提交流程都會呼叫編輯器。如果該設為 true，編輯步驟將被跳過。
+
+git-p4.skipSubmitEditCheck::
+	在編輯 p4 的改動資訊之後，'git p4' 透過審查檔案修改時間確保真正改變描述。這一選項停用了上述的測試。
+
+git-p4.allowSubmit::
+	預設情況下，任何分支都可以作為 'git p4 submit' 操作的來源。如果設定了這個組態變數，僅允許特定名稱的分支作為提交的來源。該分支名稱必須是短名稱（沒有 "refs/heads/"），並且應當用沒有空白的逗號（","）分割。
+
+git-p4.skipUserNameCheck::
+	如果執行 `git p4 submit` 的使用者不在 p4 使用者對映中，`git p4` 就會退出。使用此選項仍可強制提交。
+
+git-p4.attemptRCSCleanup::
+	如果啟用這個選項，'git p4 submit' 將試圖清理 RCS 關鍵字（例如 $Header$）。否則會導致合併衝突並防止提交。這個選項是目前的實驗功能。
+
+git-p4.exportLabels::
+	根據 `--export-labels` 選項將 Git 標籤匯出至 Perforce 標籤。
+
+git-p4.labelExportRegexp::
+	只有比對這個正規表示式的 p4 標籤才會被匯出。預設值是 '[a-zA-Z0-9_\-.]+$'。
+
+git-p4.conflict::
+	指定與 p4 發生衝突時的提交行為，方式與 --conflict 相同。預設行為為 'ask'。
+
+git-p4.disableRebase::
+    在提交之後，請勿將工作樹重定基底至 p4/master。
+
+git-p4.disableP4Sync::
+    提交後請勿與 Perforce 同步 p4/master。此設定隱含 git-p4.disableRebase。
+
+執行細節
+----
+* 使用 Git fast-import 匯入 p4 中的更改集。
+* 拓製或同步不需要 p4 用戶端；使用 'p4 print' 即可收集檔案內容。
+* 提交修補檔需要一個 p4 用戶端，該用戶端與 Git 儲存庫不在同一位置。修補檔一次一個地套用至 p4 用戶端，然後從那裡提交。
+* 'git p4' 匯入的每個提交的日誌資訊末尾都有一行，標明 p4 儲存庫位置和變更編號。後面的 'git p4 sync' 操作會使用這一行來了解哪些 p4 變動是新的。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

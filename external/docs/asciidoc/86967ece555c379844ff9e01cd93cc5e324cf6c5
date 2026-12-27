@@ -1,0 +1,286 @@
+git-notes(1)
+============
+
+名稱
+--
+git-notes - 新增或檢視物件註解
+
+概要
+--
+[synopsis]
+git notes [list [<物件>]]
+git notes add [-f] [--allow-empty] [--[no-]separator | --separator=<段落分隔符號>] [--[no-]stripspace] [-F <檔案> | -m <訊息> | (-c | -C) <物件>] [-e] [<物件>]
+git notes copy [-f] ( --stdin | <源物件> [<目標物件>] )
+git notes append [--allow-empty] [--[no-]separator | --separator=<段落分隔符號>] [--[no-]stripspace] [-F <檔案> | -m <訊息> | (-c | -C) <物件>] [-e] [<物件>]
+git notes edit [--allow-empty] [<物件>] [--[no-]stripspace]
+git notes show [<物件>]
+git notes merge [-v | -q] [-s <策略> ] <註解參照>
+git notes merge --commit [-v | -q]
+git notes merge --abort [-v | -q]
+git notes remove [--ignore-missing] [--stdin] [<物件>...]
+git notes prune [-n] [-v]
+git notes get-ref
+
+
+描述
+--
+新增、移除或讀取附加在物件上的註解，而不影響物件本身。
+
+註解預設從 `refs/notes/commits` 讀取，也會儲存到這個參照。要變更預設值，請參閱下文的 <<OPTIONS,選項>>、<<CONFIGURATION,組態>> 和 <<ENVIRONMENT,環境>>。如果參照不存在，Git 會在第一次需要儲存註解時自動建立，不另行提示。
+
+註解的典型用途是補充提交說明，同時保持提交本身不變。`git log` 可以同時顯示註解和原始提交說明。為區分兩者，Git 會先單獨顯示一行不縮排的 「Notes (_<參照名>_):」（對於 `refs/notes/commits` 則為 「Notes:」），隨後顯示註解，縮排與提交說明相同。
+
+註解也可以透過使用 `--notes` 選項新增到以 `git format-patch` 準備的修補檔中。此類註解會作為修補註解，新增在三條破折號的分隔線之後。
+
+要更改 `git log` 顯示的註解，請參閱 <<CONFIGURATION,設定>> 中有關 `notes.displayRef` 的說明。
+
+參見 `notes.rewrite.<command>` 設定，以瞭解在重寫提交的命令中攜帶筆記的方法。
+
+
+子命令
+---
+
+`list`::
+	列出給定物件的註解物件。如果沒有給定物件，則顯示所有註解物件及其註解的物件的清單（格式為"<註解物件><註解物件>"）。如果沒有給出子命令，這是預設的子命令。
+
+`add`::
+	為給定物件新增註解（預設為 `HEAD`）。如果物件已有註解，則終止新增（使用 `-f` 覆寫現有註解）。但是，如果使用 `add` 互動式命令（使用編輯器提供註解內容），那麼現有註解將在編輯器中開啟（類似於 `edit` 子命令），而不是終止。如果指定多個 `-m` 和 `-F`，將在資訊之間插入空行。使用 `--separator` 選項可以插入其他分隔符號。新增註解前，可以使用 `-e` 在編輯器中互動式地調整 `-m` 和 `-F` 提供的訊息。
+
+`copy`::
+	將第一個物件的註解複製到第二個物件（預設為 `HEAD`）。如果第二個物件已有註解，或第一個物件沒有註解，則中止（可用 `-f` 覆蓋第二個物件已有的註解）。此子命令等同於 `git notes add [-f] -C $(git notes list <from-object>) <to-object>`
++
+在 `--stdin` 模式下，採取格式為
++
+----------
+<從物件> SP <至物件> [ SP <剩餘內容> ] LF
+----------
++
+從標準輸入讀取，並將每個 `<from-object>` 中的註解複製到對應的 `<to-object>`。（可選的 `<rest>` 被忽略，以便命令可以讀取 `post-rewrite` 鉤子的輸入。）
++
+`--stdin` 不能與命令列上指定的物件名稱一起使用。
+
+`append`::
+	將 `-m` 或 `-F` 選項指定的新資訊附加到現有註解中，或將不存在的資訊作為新註解新增到物件中（預設為 `HEAD`）。當新增到現有註解時，每條新資訊前都會新增一個空行作為段間分隔符號。分隔符號可使用 `--separator` 選項自訂。追加前，可以使用 `-e` 在編輯器中互動式地修改 `-m` 和 `-F` 提供的訊息。
+
+`edit`::
+	編輯一個給定物件的註解（預設為 `HEAD`）。
+
+`show`::
+	顯示一個給定物件的註解（預設為 `HEAD`）。
+
+`merge`::
+	將指定的 notes 參照合併至目前的 notes 參照。這將嘗試將指定的 notes 參照（稱為「遠端」）自合併基底（若有）以來所做的變更，合併至目前的 notes 參照（稱為「本機」）。
++
+若註解發生衝突，而且沒有指定自動解決的策略（請參閱 <<NOTES_MERGE_STRATEGIES,註解合併策略>>），Git 就會使用 `manual`。它會將有衝突的註解簽出到專用工作樹（`.git/NOTES_MERGE_WORKTREE`），提示使用者在那裡手動解決衝突。完成後可用 `git notes merge --commit` 完成合併，也可以用 `git notes merge --abort` 中止合併。
+
+`remove`::
+	刪除指定物件的註解（預設為 `HEAD`）。當從命令列給出零或一個物件時，這相當於給 `edit` 子命令指定一個空的註解訊息。
++
+在 `--stdin` 模式下，也會移除標準輸入中給出的物件名稱。換句話說，`--stdin` 可以與命令列上的物件名稱一併使用。
+
+`prune`::
+	刪除所有不存在/無法到達的物件的註解。
+
+`get-ref`::
+	印出目前的註解參考。這提供了一個簡單的方法來檢索目前的筆記引用（例如從指令稿中）。
+
+[[OPTIONS]]
+選項
+--
+`-f`::
+`--force`::
+	當向一個已經有註解的物件新增註解時，覆寫現有的註解（而不是中止）。
+
+`-m <訊息>`::
+`--message=<訊息>`::
+	直接使用指定的註解內容，無須互動輸入。多次指定 `-m` 時，每個參數值各佔一段，按順序拼接。
+
+-F <檔案>::
+`--file=<檔案>`::
+	從指定檔案讀取註解內容。使用 `-` 可從標準輸入讀取。
+
+-C <物件>::
+`--reuse-message=<物件>`::
+	使用給定資料物件（例如另一條註解）的內容作為註解訊息。（要在物件間複製註解，請使用 `git notes copy <object>`。）由於預設逐字複製訊息，因此隱含 `--no-stripspace`。
+
+-c <物件>::
+`--reedit-message=<物件>`::
+	與 `-C` 相同，但使用 `-c` 時會啟動編輯器，讓使用者能進一步編輯註解訊息。
+
+`--allow-empty`::
+	允許儲存一個空的筆記物件。預設行為是自動刪除空筆記。
+
+`--separator=<段落分隔符號>`::
+`--separator`::
+`--no-separator`::
+	指定用於自訂段落間分隔符號的字串（根據需要在末尾新增換行字元）。如果使用 `--no-separator`，則段落之間不新增分隔符號。預設為空行。
+
+`--stripspace`::
+`--no-stripspace`::
+	清理空白字元。具體來說（見 linkgit:git-stripspace[1]）：
++
+--
+- 刪除所有行的尾部空白
+- 將多個連續空行摺疊為一個空行
+- 刪除輸入內容開頭和結尾的空行
+- 如有需要，請在最後一行新增缺失的 `\n`。
+--
++
+除了 `-C`/`--reuse-message` 之外，預設使用 `--stripspace`。不過請注意，這取決於類似選項出現的順序。例如，對於 `-C <object> -m<message>`，會使用 `--stripspace`，因為 `-m` 的預設值會覆蓋之前的 `-C`。這是一個已知限制，將來可能會修復。
+
+`--ref=<參照>`::
+	操縱<ref>中的筆記樹。這覆蓋了 `GIT_NOTES_REF` 和 "`core.notesRef` "設定。當Ref以 `refs/notes/` 開始時，指定完整的Ref名稱；當它以 `notes/` 開始時，`refs/`，否則 `refs/notes/` 前綴，形成Ref的全名。
+
+`--ignore-missing`::
+	不要認為請求從一個沒有附加註解的物件上刪除註解是一個錯誤。
+
+`--stdin`::
+	僅對 `remove` 和 `copy` 有效。參見相應的子命令。
+
+`-n`::
+`--dry-run`::
+	不要刪除任何東西；僅報告其註解將被移除的物件名稱。
+
+`-s <策略>`::
+`--strategy=<策略>`::
+	合併註解時，使用指定策略來解決註解衝突。可用的策略有 `manual`（預設）、`ours`、`theirs`、`union` 和 `cat_sort_uniq`。此選項優先於 `notes.mergeStrategy` 的設定。各策略的詳細說明請參閱下文的 <<NOTES_MERGE_STRATEGIES,註解合併策略>> 一節。
+
+`--commit`::
+	完成正在進行的 `git notes merge`。當您已解決 `git notes merge` 儲存在 `.git/NOTES_MERGE_WORKTREE` 中的衝突時，請使用此選項。此操作會透過加入 `.git/NOTES_MERGE_WORKTREE` 中的註解，來修正由 `git notes merge` 建立並儲存在 `.git/NOTES_MERGE_PARTIAL` 的部分合並提交。同時，會將 `.git/NOTES_MERGE_REF` 符號參照所指向的註解參照，更新為該結果提交。
+
+`--abort`::
+	中止並重置正在進行的 `git notes merge`（即發生衝突的註解合併）。此操作只移除與本次註解合併有關的檔案。
+
+`-q`::
+`--quiet`::
+	合併筆記時，要安靜地操作。
+
+`-v`::
+`--verbose`::
+	合併筆記時，請更加詳細。修剪筆記時，請列出所有被移除註解的物件名稱。
+
+
+討論
+--
+
+提交註解是包含物件額外資訊的 blobs（通常是補充提交訊息的資訊）。這些 blobs 取自註解參照。註解參照通常是一個包含「檔案」的分支，這些檔案的路徑即其所描述物件的名稱，並包含部分目錄分隔符號以符合效能考量 footnote:[允許的路徑名形式為 'bf'`/`'fe'`/`'30'`/`'...'`/`'680d5a...'：一系列由兩個十六進位數字組成的目錄名稱，後接包含物件 ID 剩餘部分的檔名。]。
+
+每一個筆記的變化都會在指定的筆記參考號上建立一個新的提交。因此，您可以透過呼叫，例如，`git log -p notes/commits`，來檢查筆記的歷史。目前，提交訊息只記錄了哪個操作觸發了更新，而提交者的身分則根據通常的規則確定（見 linkgit:git-commit[1]）。這些細節在未來可能會發生變化。
+
+也允許註解直接指向樹狀物件，此時，可以用 `git log -p -g <refname>` 讀取註解的歷史。
+
+
+[[NOTES_MERGE_STRATEGIES]]
+註解合併策略
+------
+
+預設的註解合併策略是 `manual`。它將衝突的註解簽出到專用工作樹 `.git/NOTES_MERGE_WORKTREE`，讓使用者在那裡解決衝突。處理完畢後，執行 `git notes merge --commit` 完成合並，或執行 `git notes merge --abort` 中止。
+
+可以使用 `-s`/`--strategy` 選項，或相應地設定 `notes.mergeStrategy`，從以下自動合併策略中選擇一種：
+
+`ours` 會自動採用本機版本（即目前註解引用的版本）解決註解衝突。
+
+`theirs` 會自動採用遠端版本解決註解衝突，即採用正在合併到目前註解參照中的那個註解引用的版本。
+
+`union` 會自動透過串聯本機與遠端版本來解決註解衝突。
+
+"`cat_sort_uniq` "與 "`union` "類似，但除了連線本機和遠端版本之外，這個策略還對結果行進行排序，並從結果中刪除重複的行。這相當於對本機和遠端版本應用 "cat | sort | uniq "shell管線。如果筆記是基於行的格式，希望在合併結果中避免重複的行，那麼這個策略就很有用。請注意，如果本機或遠端版本在合併前包含重複的行，這些行也會被這個筆記合併策略所刪除。
+
+
+範例
+--
+
+您可以使用註解來新增提交時無法獲得的資訊的註解。
+
+------------
+$ git notes add -m 'Tested-by: Johannes Sixt <j6t@kdbg.org>' 72a144e2
+$ git show -s 72a144e
+[...]
+    Signed-off-by: Junio C Hamano <gitster@pobox.com>
+
+注意事項：
+    Tested-by: Johannes Sixt <j6t@kdbg.org>
+------------
+
+原則上，筆記是一個普通的 Git blob，任何種類的（非）格式都可以接受。您可以使用 `git hash-object` 從任意檔案中二進位安全地建立註解：
+
+------------
+$ cc *.c
+$ blob=$(git hash-object -w a.out)
+$ git notes --ref=built add --allow-empty -C "$blob" HEAD
+------------
+
+(您不能簡單地使用 `git notes --ref=built add -F a.out HEAD`，因為這不是二進位安全的。) 當然，用 `git log` 來顯示非文字格式的筆記沒有什麼意義，所以如果您使用這樣的筆記，您可能需要寫一些特殊用途的工具來對它們做一些有用的事情。
+
+
+[[CONFIGURATION]]
+組態
+--
+
+`core.notesRef`::
+	讀取和操作的註解，而不是 `refs/notes/commits`。必須是一個不簡略的參照名稱。這個設定可以透過環境和命令列來覆蓋。
+
+本節中此行之上的內容皆未包含在 linkgit:git-config[1] 文件中。下列內容與該處內容相同：
+[]
+
+`notes.mergeStrategy`::
+	在解決筆記衝突時，預設選擇哪種合併策略。必須是 `manual`、`ours`、`theirs`、`union` 或 `cat_sort_uniq` 之一。預設為 `manual`。關於每種策略的更多資訊，請參見 linkgit:git-notes[1] 的 "NOTES MERGE STRATEGIES" 部分。
++
+這個設定可以通過向 linkgit:git-notes[1] 傳遞 `--strategy` 選項來覆蓋。
+
+`notes.<name>.mergeStrategy`::
+	當進行筆記合併到 `refs/notes/<name>` 時，選擇哪種合併策略。這覆蓋了更一般的 `notes.mergeStrategy`。關於每個可用策略的更多資訊，請參見 linkgit:git-notes[1] 的 "NOTES MERGE STRATEGIES" 部分。
+
+`notes.displayRef`::
+	除了由 `core.notesRef` 或 `GIT_NOTES_REF` 設定的預設值外，在使用 `git log` 系列命令顯示提交訊息時，還應從哪個 ref（如果使用 glob 或指定多次，則為哪些 ref）中讀取註解。
++
+該設定可由 `GIT_NOTES_DISPLAY_REF` 環境變數覆蓋；其值必須是一個以冒號分隔的 ref 或 glob 清單。
++
+對於不存在的 refs 將會發出警告，但是不比對任何 refs 的 glob 會被默默地忽略。
++
+該設定可透過 linkgit:git-log[1] 系列命令的 `--no-notes` 選項停用，也可透過這些命令接受的 `--notes=<ref>` 選項覆蓋。
++
+`core.notesRef` 的實際值（可能被 `GIT_NOTES_REF` 覆蓋）也會被隱含加入到要顯示的 ref 清單中。
+
+`notes.rewrite.<command>`::
+	當使用 _<command>_（目前為 `amend` 或 `rebase`）重寫提交時，如果該變數為 `false`，git 將不會把註解從原始提交複製到重寫後的提交。預設值為 `true`。另見下文的 `notes.rewriteRef`。
++
+此設定可透過 `GIT_NOTES_REWRITE_REF` 環境變數覆蓋，其值必須為以冒號分隔的參照或全域配對清單。
+
+`notes.rewriteMode`::
+	在重寫過程中複製註解時（參見 `notes.rewrite.<command>` 選項），用於決定如果目標提交已經有註解時該怎麼做。其值必須為 `overwrite`、`concatenate`、`cat_sort_uniq` 或 `ignore` 之一。預設值為 `concatenate`。
++
+這個設定可以用 `GIT_NOTES_REWRITE_MODE` 環境變數覆蓋。
+
+`notes.rewriteRef`::
+	在重寫期間複製註解時，指定應複製其註解的（完全限定）參照。若為 glob，則會複製所有比對參照中的註解。您亦可多次指定此設定。
++
+該項沒有預設值；您必須設定此變數才能啟用註解重寫。將其設為 `refs/notes/commits` 可為預設的提交註解啟用重寫。
++
+可由 `GIT_NOTES_REWRITE_REF` 環境變數覆蓋。其格式的更多說明見上文 `notes.rewrite.<command>`。
+[]
+
+
+[[ENVIRONMENT]]
+環境
+--
+
+`GIT_NOTES_REF`::
+	要操作筆記的參照為何，而非 `refs/notes/commits`。此設定會覆蓋 `core.notesRef` 設定。
+
+`GIT_NOTES_DISPLAY_REF`::
+	以冒號為界的參照或globs清單，表示除了預設的 `core.notesRef` 或 `GIT_NOTES_REF` 之外，在顯示提交訊息時要從哪些參照讀取。這取代了 `notes.displayRef` 的設定。
++
+對於不存在的 refs 將會發出警告，但是不比對任何 refs 的 glob 會被默默地忽略。
+
+`GIT_NOTES_REWRITE_MODE`::
+	在重寫過程中複製註解時，如果目標提交已經有一個註解，該如何處理。必須是 `overwrite`, `concatenate`, `cat_sort_uniq`, 或 `ignore` 之一。這覆蓋了 `core.rewriteMode` 的設定。
+
+`GIT_NOTES_REWRITE_REF`::
+	當重寫提交時，要從原始提交中複製哪些註解到重寫的提交中。必須是一個以冒號分隔的 refs 或 globs 清單。
++
+如果環境中沒有設定，要複製的筆記清單取決於 `notes.rewrite.<command>` 和 `notes.rewriteRef` 設定。
+
+GIT
+---
+linkgit:git[1] 套件的一部分

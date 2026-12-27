@@ -1,0 +1,445 @@
+git-commit(1)
+=============
+
+名稱
+--
+git-commit - 將變更記錄到儲存庫中
+
+概要
+--
+[synopsis]
+git commit [-a | --interactive | --patch] [-s] [-v] [-u[<模式>]] [--amend]
+	   [--dry-run] [(-c | -C | --squash) <提交> | --fixup [(amend|reword):]<提交>]
+	   [-F <檔案> | -m <訊息>] [--reset-author] [--allow-empty]
+	   [--allow-empty-message] [--no-verify] [-e] [--author=<作者>]
+	   [--date=<日期>] [--cleanup=<模式>] [--[no-]status]
+	   [-i | -o] [--pathspec-from-file=<檔案> [--pathspec-file-nul]]
+	   [(--trailer <標記>[(=|:)<值>])...] [-S[<金鑰 ID>]]
+	   [--] [<路徑規格>...]
+
+描述
+--
+建立一個新的提交，包含索引的目前內容和描述變化的給定日誌資訊。新的提交是 `HEAD` 的直接子節點，通常是目前分支的頂端，分支會被更新以指向它（除非工作樹上沒有分支，在這種情況下 `HEAD` 會被 "分離"，如 linkgit:git-checkout[1] 所述）。
+
+可以用幾種方式指定要提交的內容：
+
+1. 在執行 `commit` 命令前，以 linkgit:git-add[1] 逐步將變更加入索引（請注意，已修改的檔案也必須先「加入」）；
+
+2. 同樣地，在執行 `commit` 命令前，以 linkgit:git-rm[1] 從工作樹和索引中移除檔案；
+
+3. 將檔案作為引數傳給 `commit` 命令（不指定 `--interactive` 或 `--patch`）。這次提交將忽略索引中已暫存的改動，只記錄所列檔案的目前內容（這些檔案必須已經為 Git 所知）；
+
+4. 給 `commit` 命令加上 `-a`，自動暫存所有已追蹤檔案（即索引中已列出的檔案）的修改，並從索引中移除已在工作樹刪除的檔案，然後執行提交；
+
+5. 給 `commit` 命令加上 `--interactive` 或 `--patch`，在索引中已有的內容之外，逐個選擇要提交的檔案或修補區塊，最後執行提交。操作方式見 linkgit:git-add[1] 的「互動模式」一節。
+
+`--dry-run` 選項可以用來獲得上述任何一個選項為下一次提交所包含的內容的摘要，只要給出相同的引數（選項和路徑）即可。
+
+如果您做了一個提交，然後緊接著發現了一個錯誤，您可以用 `git reset` 來恢復它。
+
+:git-commit: 1
+
+選項
+--
+`-a`::
+`--all`::
+	自動將已修改和已刪除的檔案加入暫存區，但您未通知 Git 的新檔案則不受影響。
+
+`-p`::
+`--patch`::
+	使用互動式修補檔選擇介面來選擇要提交的修改。詳情見 linkgit:git-add[1]。
+
+`-U<n>`::
+`--unified=<n>`::
+	產生帶有 _<n>_ 行上下文的差異。上下文行數預設為 `diff.context` 或 3（如果未設定組態變數）。（由於歷史原因，不帶 `<n>` 的 `-U` 被預設接受為 `-p` 的同義詞）。
+
+`--inter-hunk-context=<n>`::
+	顯示塊差異之間的上下文，最多顯示指定的 _<number>_ 行，藉此合併彼此接近的塊。預設值為 `diff.interHunkContext`，若組態選項未設定則為 0。
+[]
+
+-C <提交>::
+`--reuse-message=<提交>`::
+	取一個現有的提交物件，並在建立提交時重新使用日誌資訊和作者資訊（包括時間戳記）。
+
+`-c <commit>`::
+`--reedit-message=<提交>`::
+	和 `-C` 一樣，但用 `-c` 會呼叫編輯器，這樣使用者可以進一步編輯提交訊息。
+
+`--fixup=[(amend|reword):]<提交>`::
+	建立一個新的提交，在使用 `git rebase --autosquash` 時會「修復」_<commit>_。普通的 `--fixup=<commit>` 會建立一個「fixup!」提交，改變 _<commit>_ 的內容，但保留其日誌訊息。`--fixup=amend:<commit>` 則類似，但會建立一個「amend!」提交，同時以「amend!」提交的日誌訊息替換 _<commit>_ 的日誌訊息。`--fixup=reword:<commit>` 會建立一個「amend!」提交，以自身的日誌訊息替換 _<commit>_ 的日誌訊息，但不會對 _<commit>_ 的內容做任何修改。
++
+由 `--fixup=<commit>` 建立的提交，其標題由「fixup!」加上 `<commit>` 的標題行組成，並會由 `git rebase --autosquash` 特別辨識。`-m` 選項可用來補充所建立提交的日誌訊息，但一旦「fixup!」提交被 `git rebase --autosquash` 壓入 `<commit>`，額外的註解即會被丟棄。
++
+由 `--fixup=amend:<commit>` 建立的提交與此類似，但其標題前綴為 "amend!"。<commit> 的日誌訊息會被複制到 "amend!" 提交的日誌訊息中，並在編輯器中開啟，以便進行修訂。當 `git rebase --autosquash` 將 "amend!" 提交壓入 `<commit>` 時，`<commit>` 的日誌訊息會被 "amend!" 提交修訂後的日誌訊息所取代。若 "amend!" 提交的日誌訊息為空，則會報錯，除非指定 `--allow-empty-message`。
++
+`--fixup=reword:<提交>` 是 `--fixup=amend:<提交>
+ --only` 的簡寫。它會建立只含日誌訊息的「amend!」提交，
+並忽略已暫存於索引中的變更。執行
+`git rebase --autosquash` 將它併入 _<提交>_ 時，
+只會取代該提交的日誌訊息。
++
+當被 `git rebase --autosquash` 應用時，"fixup!"和 "amend!"提交都不會改變 `<commit>` 的作者身分。詳情見 linkgit:git-rebase[1]。
+
+`--squash=<提交>`::
+	建置一條提交訊息，供 `rebase --autosquash` 使用。提交訊息的主題行取自指定的提交，前綴為 "squash!". 可以和其他提交訊息選項（`-m`/`-c`/`-C`/`-F`）一起使用。詳情見 linkgit:git-rebase[1]。
+
+`--reset-author`::
+	與 `-C`、`-c` 或 `--amend` 配合使用，或在解決揀選衝突後提交時，將結果提交的作者設為目前提交者，同時更新作者時間戳記。
+
+`--short`::
+	執行預覽時，請以簡短格式輸出。詳情請參閱 linkgit:git-status[1]。此選項會啟用 `--dry-run`。
+
+`--branch`::
+	即使在短格式輸出中也顯示分支和追蹤資訊。詳見 linkgit:git-status[1]。
+
+`--porcelain`::
+	執行試運行時，請以適合上層命令處理的格式輸出結果。詳情請參閱 linkgit:git-status[1]。此選項暗含 `--dry-run`。
+
+`--long`::
+	試執行時，以長格式輸出。這是 linkgit:git-status[1] 的預設輸出格式。隱含 `--dry-run`。
+
+`-z`::
+`--null`::
+	顯示 `short` 或 `porcelain` 格式的 linkgit:git-status[1] 輸出時，原樣輸出檔名，並以 _NUL_ 而非 _LF_ 作為每個項目的結尾。若未指定格式，則預設為 `--porcelain` 輸出格式。若未使用 `-z` 選項，則包含「特殊」字元的檔名會依照組態變數 `core.quotePath` 的說明進行加引號（見 linkgit:git-config[1]）。
+
+-F <檔案>::
+`--file=<檔案>`::
+	從給定檔案中獲取提交訊息。使用 '-' 可以從標準輸入中讀取資訊。
+
+`--author=<作者>`::
+	覆蓋提交者。使用標準的 `A U Thor <author@example.com>` 格式指定一個作者。否則，_<author>_ 將被假定為一個模式，用於搜尋該作者的現有提交（即 `git rev-list --all -i --author=<author>`）；然後從找到的第一個此類提交中複製提交作者。
+
+`--date=<日期>`::
+	覆寫該提交的作者日期。
+
+`-m <訊息>`::
+`--message=<訊息>`::
+	使用指定的<msg>作為提交訊息。如果給定了多個 `-m` 選項，它們的值會作為單獨的段落串聯起來。
++
+`-m` 選項與 `-c`、`-C` 和 `-F` 相互排斥。
+
+-t <檔案>::
+`--template=<檔案>`::
+	編輯提交訊息時，會以 `<file>` 中的內容啟動編輯器。`commit.template` 組態變數經常被用來讓命令隱含此選項。此機制可被那些希望透過一些提示來指導參與者按何種順序撰寫訊息的專案所使用。若使用者在未編輯訊息的情況下退出編輯器，提交將被中止。若以其他方式提供訊息（例如使用 `-m` 或 `-F` 選項），則此機制無效。
+
+ifdef::git-commit[]
+`-s`::
+endif::git-commit[]
+`--signoff`::
+`--no-signoff`::
+	在提交日誌訊息的末尾，由提交者新增「Signed-off-by」結尾資訊。簽名的意義取決於您正在提交至的專案。例如，它可能證明提交者擁有在專案授權下提交作品的權利，或同意某些貢獻者聲明，例如開發者來源證明（Developer Certificate of Origin）。（請參見 Linux 核心與 Git 專案所使用的證書：https://developercertificate.org。）請查閱您正在貢獻的專案之文件或領導團隊，以了解該專案如何使用簽名。
++
+`--no-signoff` 可取消命令列中先前指定的 `--signoff`。
++
+Git 沒有（也不會有）一個組態變數用於預設啟用 `--signoff` 命令列選項；更多細節參見 linkgit:gitfaq[7] 中的 `commit.signoff` 項目。
+[]
+
+`--trailer <關鍵字>[(=|:)<值>]`::
+	指定要作為結尾資訊新增的（_<標記>_，_<值>_）對。例如，`git commit --trailer "Signed-off-by:C O Mitter \ <committer@example.com>" --trailer "Helped-by:C O Mitter \ <committer@example.com>"` 會將 `Signed-off-by` 結尾資訊與 `Helped-by` 結尾資訊新增到提交說明中。`trailer.*` 組態變數（linkgit:git-interpret-trailers[1]）可用來定義是否省略重複的結尾資訊、每條結尾資訊在結尾資訊序列中出現的位置，以及其他細節。
+
+`-n`::
+`--verify`::
+`--no-verify`::
+	這個選項繞過了 `pre-commit` 和 `commit-msg` 掛鉤。參見 linkgit:githooks[5]。
+
+`--allow-empty`::
+	通常情況下，記錄一個與唯一的父級提交的樹完全相同的提交是一個錯誤，該命令會阻止您做出這樣的提交。這個選項繞過了安全問題，主要供國外SCM介面指令稿使用。
+
+`--allow-empty-message`::
+	無需使用 linkgit:git-commit-tree[1] 之類的底層命令，就能建立一個提交說明為空的提交。與 `--allow-empty` 類似，此命令主要供外部 SCM 介面指令稿使用。
+
+`--cleanup=<模式>`::
+	這個選項決定了在提交前如何清理所提供的提交訊息。 <mode>可以是 `strip`、`whitespace`、`verbatim`、`scissors` 或 `default`。
++
+--
+`strip`::
+	剝離前面和後面的空行、後面的空白、註解和摺疊的連續空行。
+`whitespace`::
+	與 `strip` 相同，只是不會移除 #commentary。
+`verbatim`::
+	請勿以任何方式修改訊息。
+`scissors`::
+	與 `whitespace` 相同，但若訊息需要編輯，則從（包含）下方找到的那一行起截斷。`#` 可用 `core.commentChar` 自訂。
+
+		# ------------------------ >8 ------------------------
+
+`default`::
+	如果要編輯提交說明，則與 `strip` 相同；否則與 `whitespace` 相同。
+--
++
+預設值可以透過 `commit.cleanup` 組態變數來改變（見linkgit:git-config[1]）。
+
+`-e`::
+`--edit`::
+	允許使用者進一步編輯透過 `-F <file>` 從 _<file>_ 讀取的訊息、透過 `-m <message>` 從命令列提供的訊息，以及通過 `-C <commit>` 從 _<commit>_ 取得的訊息。
+
+`--no-edit`::
+	使用選定的提交訊息而不啟動編輯器。例如，`git commit --amend --no-edit` 修改一個提交，但不改變其提交訊息。
+
+`--amend`::
+	透過建立一個新的提交來替換目前分支的頂端。記錄的樹像往常一樣準備（包括 `-i` 和 `-o` 選項和明確pathspec的效果），當命令列沒有透過 `-m`、`-F`、`-c` 等選項指定其他資訊時，原始提交的資訊會被用作起點，而不是空資訊。新的提交與目前的提交具有相同的父輩和作者（`--reset-author` 選項可以反駁）。
++
+--
+它大致相當於：
+
+------
+	$ git reset --soft HEAD^
+	$ ... 做其他事以取得正確的樹狀物件 ...
+	$ git commit -c ORIG_HEAD
+
+------
+但可以用來修改合併提交。
+--
++
+如果您修改了一個已經發布的提交，您應該明白重寫歷史的意義。（參見 linkgit:git-rebase[1] 中的「從上游重定基底中恢復」一節。）
+
+`--no-post-rewrite`::
+	繞過 `post-rewrite` 掛鉤。
+
+`-i`::
+`--include`::
+	在將迄今為止暫存的内容提交之前，也請將命令列上指定的路徑内容暫存。這通常不是您想要的，除非您正在結束一個有衝突的合併。
+
+`-o`::
+`--only`::
+	在提交時，只取命令列上指定的工作樹的最新內容，而不考慮其他路徑上的快取內容。這是 `git commit` 的預設操作模式，如果在命令列中給出了任何路徑，在這種情況下可以省略該選項。如果該選項與 `--amend` 一起指定，則不需要指定路徑，可以用來修改最後的提交，而不提交已經被暫存的修改。如果和 `--allow-empty` 一起使用，也不需要指定路徑，將建立一個空的提交。
+
+`--pathspec-from-file=<file>`::
+	請在 _<檔案>_ 中傳遞路徑規格，而非透過命令列引數。若 _<檔案>_ 正好為 `-`，則使用標準輸入。路徑規格元素以 _LF_ 或 _CR/LF_ 分隔。路徑規格元素可依照組態變數 `core.quotePath` 的說明進行引用（請參見 linkgit:git-config[1]）。另請參見 `--pathspec-file-nul` 與全域性 `--literal-pathspecs`。
+
+`--pathspec-file-nul`::
+	僅在搭配 `--pathspec-from-file` 選項使用時才有意義。路徑元素以 _NUL_ 字元分隔，所有其他字元均按字面意思解讀（包含換行字元與引號）。
+
+-u[<模式>]::
+`--untracked-files[=<模式>]`::
+	顯示未追蹤的檔案。
++
+--
+`<mode>` 參數為可選（預設值為 `all`），用於指定未追蹤檔案的處理方式；若未使用 `-u`，預設值為 `normal`，即顯示未追蹤的檔案與目錄。
+
+可能的選項有：
+
+`no`:: 不顯示未追蹤的檔案。
+`normal`:: 'normal' - 顯示未被追蹤的檔案和目錄
+`all`:: 'all' - 也顯示未被追蹤的目錄中的單一檔案。
+
+布林值 `true` 的各種常用寫法都按 `normal` 處理，`false` 的各種常用寫法都按 `no` 處理。預設值可透過 linkgit:git-config[1] 所述的 `status.showUntrackedFiles` 組態變數更改。
+--
+
+`-v`::
+`--verbose`::
+	顯示 `HEAD` 提交與提交訊息模板底部所將要提交的內容之間的統一差異，以提醒使用者該提交包含哪些變更，協助其描述提交。請注意，此差異輸出的行不會以 `#` 為前綴。此差異不會成為提交訊息的一部分。請參見 linkgit:git-config[1] 中的 `commit.verbose` 組態變數。
++
+若指定兩次，則額外顯示「將被提交」與工作樹檔案之間的統一差異，也就是對已追蹤檔案的未暫存變更。
+
+`-q`::
+`--quiet`::
+	抑制提交摘要資訊。
+
+`--dry-run`::
+	不要建立提交，但顯示待提交的路徑清單，包含有區域性改動且將不提交的路徑，以及未追蹤的路徑。
+
+`--status`::
+	在使用編輯器準備提交訊息時，在提交訊息模板中包含linkgit:git-status[1]的輸出。預設為開，但可以用來覆蓋組態變數 `commit.status`。
+
+`--no-status`::
+	當使用編輯器準備預設的提交訊息時，不要將 linkgit:git-status[1] 的輸出包含在提交訊息模板中。
+
+`-S[<key-id>]`::
+`--gpg-sign[=<金鑰 ID>]`::
+`--no-gpg-sign`::
+	GPG 簽章提交。`<key-id>` 參數是可選的，預設為提交者身分；若指定，必須緊貼選項且不可加入空格。`--no-gpg-sign` 可用來抵銷 `commit.gpgSign` 組態變數以及先前使用的 `--gpg-sign`。
+
+`--`::
+	不將之後的引數解釋為選項。
+
+`<路徑規格>...`::
+	當命令列中指定 <pathspec> 時，會提交符合 <pathspec> 的檔案內容，而不記錄已新增至索引中的變更。這些檔案的內容也會在下次提交時，基於先前已暫存之內容進行暫存。
++
+更多細節請參見 linkgit:gitglossary[7] 中的 '路徑規格' 項目。
+
+範例
+--
+記錄自己的工作時，工作樹中已修改的檔案內容會透過 `git add` 暫時儲存至名為「index」的暫存區。若需將某個檔案恢復至上次提交時的狀態，僅在索引中進行（而非工作樹），可使用 `git restore --staged <檔案>`，這實際上會撤銷 `git add` 的效果，並阻止該檔案的變更參與下一次提交。透過這些命令逐步建立待提交的狀態後，會使用 `git commit`（不帶任何路徑參數）來記錄目前為止已暫存的內容。這是該命令最基本的形式。範例如下：
+
+------------
+$ edit hello.c
+$ git rm goodbye.c
+$ git add hello.c
+$ git commit
+------------
+
+您可以告訴 `git commit` 注意到工作樹中內容被追蹤的檔案的變化，併為您做相應的 `git add` 和 `git rm`，而不是在每個單獨的變化後暫存檔案。也就是說，如果您的工作樹中沒有其他變化，這個例子的做法與前面的例子相同：
+
+------------
+$ edit hello.c
+$ rm goodbye.c
+$ git commit -a
+------------
+
+指令 `git commit -a` 會先檢視您的工作樹，察覺到您已修改 `hello.c` 並移除了 `goodbye.c`，並為您執行必要的 `git add` 與 `git rm`。
+
+在對許多檔案進行分期修改後，您可以透過給 `git commit` 提供路徑名來改變修改的順序。給出路徑名後，該命令就會進行提交，只記錄對指定路徑的修改：
+
+------------
+$ edit hello.c hello.h
+$ git add hello.c hello.h
+$ edit Makefile
+$ git commit Makefile
+------------
+
+這將產生一個提交，記錄對 `Makefile` 的修改。為 `hello.c` 和 `hello.h` 所做的修改不包括在這次提交中。然而，它們的修改並沒有丟失——它們仍然被暫存，只是被保留了下來。在上述順序之後，如果您：
+
+------------
+$ git commit
+------------
+
+第二次提交會記錄下對 `hello.c` 和 `hello.h` 的修改，正如預期的那樣。
+
+在合併（由 `git merge` 或 `git pull` 發起）因衝突而停止後，乾淨合併的路徑已替您暫存，發生衝突的路徑則保留在未合併狀態。您必須先用 `git status` 檢查哪些路徑有衝突，接著在工作樹中手動修復它們，再像往常一樣用 `git add` 將結果暫存：
+
+------------
+$ git status | grep unmerged
+unmerged: hello.c
+$ edit hello.c
+$ git add hello.c
+------------
+
+在解決衝突並將結果封存後，`git ls-files -u` 將不再提及衝突的路徑。完成後，執行 `git commit` 來最終記錄合併的結果：
+
+------------
+$ git commit
+------------
+
+與記錄自己的修改一樣，您可以使用 `-a` 選項來減少打字。不同之處在於，在解決合併衝突時，您無法使用 `git commit` 搭配路徑來改變修改的提交順序，因為合併必須被記錄為單一提交。事實上，當提供路徑時，該命令會拒絕執行（但請參閱 `-i` 選項）。
+
+提交資訊
+----
+
+作者和提交者的資訊取自以下環境變數，如果設定了的話：
+
+ * `GIT_AUTHOR_NAME`
+ * `GIT_AUTHOR_EMAIL`
+ * `GIT_AUTHOR_DATE`
+ * `GIT_COMMITTER_NAME`
+ * `GIT_COMMITTER_EMAIL`
+ * `GIT_COMMITTER_DATE`
+
+（注意"<"、">" 和 "\n" 被剝離）
+
+作者和提交者的名字按慣例是某種形式的人名（也就是其他人稱呼您的名字），儘管Git並不強制或要求任何特定的形式。可以使用任意的Unicode，但要遵守上述的限制。這個名字對驗證沒有影響；關於這一點，請看linkgit:git-config[1]中的 `credential.username` 變數。
+
+如果這些環境變數（其中一些）沒有設定，資訊來自組態項目 `user.name` 和 `user.email`，或者，如果不存在，環境變數 `EMAIL`，或者，如果沒有設定，系統使用者名稱和用於傳送郵件的主機名稱（取自 `/etc/mailname`，如果該檔案不存在，則返回到完全合格的主機名稱）。
+
+若設定了 `author.name`、`committer.name` 及其對應的 email 選項，將覆蓋 `user.name` 與 `user.email`（若已設定），而後者則會由環境變數覆蓋。
+
+通常的用法是僅設定 `user.name` 和 `user.email` 變數；其他選項則是針對更複雜的使用情境而設。
+
+:git-commit: 1
+日期格式
+----
+
+`GIT_AUTHOR_DATE` 與 `GIT_COMMITTER_DATE` 環境變數支援下列日期格式：
+
+Git 內部格式::
+	`<Unix 時間戳記> <時區偏移量>`，其中 `<Unix 時間戳記>` 是自 UNIX 紀元起算的秒數。`<時區偏移量>` 是相對於 UTC 的正或負偏移量。例如，CET（比 UTC 快 1 小時）為 `+0100`。
++
+在 `<unix-timestamp>` 前加上 `@`（例如 `@0 +0000`）較為安全，這會強制 Git 將其解讀為原始時間戳記。對於小於 100,000,000 的值（位數少於 9 位），必須加上此標記，以免與其他日期格式（如 `YYYYMMDD`）混淆。
+
+RFC 2822::
+	RFC 2822 所定義的標準日期格式，例如 `Thu, 07 Apr 2005 22:13:13 +0200`。
+
+ISO 8601::
+	按 ISO 8601 標準指定的時間和日期，例如 `2005-04-07T22:13:13`。解析器也接受空格代替 `T` 字元。秒的小數部分將被忽略，例如 `2005-04-07T22:13:13.019` 將被視為 `2005-04-07T22:13:13` 。
++
+NOTE: 此外，日期部分還接受以下格式：`YYYY.MM.DD`，`MM/DD/YYYY` 和 `DD.MM.YYYY`。
+
+ifdef::git-commit[]
+除了辨識上述所有日期格式外，`--date` 選項還將嘗試理解其他非標準化的日期格式，如 「昨天」 或 「上週五中午」 等相對日期。
+endif::git-commit[]
+[]
+
+討論
+--
+
+雖然不是必須的，但在提交訊息的開頭用一行簡短（不多於 50 個字元）的文字來概括修改內容是個好主意，接下來是空白行，然後是更詳盡的描述。提交訊息中第一個空行之前的文字被視為提交標題，並且該標題在整個 Git 中使用。例如，linkgit:git-format-patch[1] 把提交變成了電子郵件，它在主題行使用標題，在正文中使用提交的其他內容。
+
+Git在某種程度上是與字元編碼無關的。
+
+ - blob 物件的內容是未經解釋的位元組序列。在核心層級沒有編碼轉換。
+
+ - 路徑名稱以 UTF-8 規範化形式 C 編碼。此規範適用於樹狀物件、索引檔案、參照名稱，以及命令列引數、環境變數和組態檔（`.git/config`（請參見 linkgit:git-config[1]）、linkgit:gitignore[5]、linkgit:gitattributes[5] 和 linkgit:gitmodules[5]）中的路徑名稱。
++
+請注意，Git 在核心層將路徑名簡單地視為非 NUL 位元組的序列，沒有路徑名編碼的轉換（除了 Mac 和 Windows）。因此，即使在使用傳統的擴充ASCII編碼的平台和檔案系統上，使用非ASCII的路徑名大多也能工作。然而，在這種系統上建立的儲存庫在基於UTF-8的系統（如Linux、Mac、Windows）上將無法正常工作，反之亦然。此外，許多基於Git的工具簡單地認為路徑名稱是UTF-8，而不能正確顯示其他編碼。
+
+ - 提交日誌資訊通常以UTF-8編碼，但也支援其他擴充ASCII編碼。這包括ISO-8859-x、CP125x和其他許多編碼，但不包括UTF-16/32、EBCDIC和CJK多位元組編碼（GBK、Shift-JIS、Big5、EUC-x、CP9xx等）。
+
+儘管我們鼓勵提交日誌資訊使用 UTF-8 編碼，但 Git 核心和上層命令都不會強制專案使用 UTF-8。如果某個專案的所有參與者都認為使用傳統編碼更方便，Git 也不會禁止。不過，有幾件事需要注意。
+
+. `git commit` 和 `git commit-tree` 如果收到的提交日誌資訊不像是有效的 UTF-8 字串，就會發出警告，除非您明確表示您的專案使用的是傳統編碼。說這個的方法是在 `.git/config` 檔案中設定 `i18n.commitEncoding`，像這樣：
++
+------------
+[i18n]
+	commitEncoding = ISO-8859-1
+------------
++
+用上述設定建立的提交物件在它的 `encoding` 頭中記錄了 `i18n.commitEncoding` 的值。這是為了幫助以後看這些物件的人。缺少這個頭意味著提交日誌資訊是以 UTF-8 編碼的。
+
+. `git log` 、`git show` 、`git blame` 和它們的朋友們會檢視提交物件的 `encoding` 頭，並嘗試將日誌資訊重新編碼為 UTF-8，除非另有指定。您可以在 `.git/config` 檔案中使用 `i18n.logOutputEncoding` 指定所需的輸出編碼，像這樣：
++
+------------
+[i18n]
+	logOutputEncoding = ISO-8859-1
+------------
++
+如果您沒有這個組態變數，則使用 `i18n.commitEncoding` 的值來代替。
+
+請注意，我們在提交物件層級刻意選擇不重新編碼提交日誌訊息，以強制使用 UTF-8，因為將內容重新編碼為 UTF-8 並不一定是一個可逆的操作。
+[]
+
+環境和組態變數
+-------
+用於編輯提交日誌資訊的編輯器將從 `GIT_EDITOR` 環境變數、`core.editor` 組態變數、`VISUAL` 環境變數或 `EDITOR` 環境變數中選擇（按順序）。詳情見linkgit:git-var[1]。
+
+本節中此行之上的內容皆未包含在 linkgit:git-config[1] 文件中。下列內容與該處內容相同：
+[]
+
+ifdef::git-commit[]
+:see-git-commit:
+endif::git-commit[]
+ifndef::git-commit[]
+:see-git-commit: See linkgit:git-commit[1] for details.
+endif::git-commit[]
+`commit.cleanup`::
+	此設定會覆蓋 `git commit` 中 `--cleanup` 選項的預設值。{see-git-commit} 當您總是希望在日誌訊息中保留以註解字元（`core.commentChar`，預設值為 `#`）開頭的行時，更改預設值會很有用；此時您可以執行 `git config commit.cleanup whitespace`（注意，如果這樣做，您必須自行刪除提交日誌模板中以該註解字元開頭的幫助行）。
+
+`commit.gpgSign`::
+	布林值，用於指定是否對所有提交進行 GPG 簽名。在進行重定基底等操作時使用該選項可能會導致大量提交被簽名。使用代理可以避免多次鍵入 GPG 密碼。
+
+`commit.status`::
+	一個布林值，用於在使用編輯器準備提交訊息時啟用或停用在提交訊息模板中包含狀態資訊。預設值為 `true`。
+
+`commit.template`::
+	指定要用作新提交訊息模板的檔案路徑名。
+
+`commit.verbose`::
+	布林值或整數，用於指定 `git commit` 的詳細程度。{see-git-commit}
+[]
+
+掛鉤
+--
+此命令可執行 `commit-msg`、`prepare-commit-msg`、`pre-commit`、`post-commit` 與 `post-rewrite` 掛鉤。更多資訊請參閱 linkgit:githooks[5]。
+
+檔案
+--
+
+`$GIT_DIR/COMMIT_EDITMSG`::
+	這個檔案保存正在建立的提交訊息。如果 `git commit` 在建立提交前因錯誤而結束，您先前輸入的訊息（例如在編輯器中撰寫的內容）仍會保存在這裡。下次執行 `git commit` 時，檔案內容會被覆寫。
+
+另請參見
+----
+linkgit:git-add[1], linkgit:git-rm[1], linkgit:git-mv[1], linkgit:git-merge[1], linkgit:git-commit-tree[1]
+
+GIT
+---
+linkgit:git[1] 套件的一部分

@@ -1,0 +1,404 @@
+git-bisect(1)
+=============
+
+名稱
+--
+git-bisect - 以二分搜尋找出引入錯誤的提交
+
+
+概要
+--
+[synopsis]
+git bisect start [--term-(bad|new)=<新稱呼> --term-(good|old)=<舊稱呼>]
+		 [--no-checkout] [--first-parent] [--reset-when-found[=<位置>]] [<有問題的版本> [<正常的版本>...]] [--] [<路徑規格>...]
+git bisect (bad|new|<新稱呼>) [<修訂版>]
+git bisect (good|old|<舊稱呼>) [<修訂版>...]
+git bisect terms [--term-(good|old) | --term-(bad|new)]
+git bisect skip [(<修訂版>|<範圍>)...]
+git bisect next
+git bisect reset [<提交>]
+git bisect (visualize|view)
+git bisect replay <日誌檔>
+git bisect log
+git bisect run [--reset-when-found[=<位置>]] <命令> [<引數>...]
+git bisect help
+
+描述
+--
+這個命令使用二分搜尋演算法來尋找專案歷史中哪個提交引入了一個錯誤。使用該命令時，首先告訴它一個已知包含錯誤的 "壞" 提交，以及一個已知在錯誤出現之前的 "好" 提交。然後 `git bisect` 在這兩個端點之間挑選一個提交，並詢問您所選的提交是 "好" 還是 "壞"。它繼續縮小範圍，直到找到引入該修改的確切提交。
+
+事實上，`git bisect` 可用於找出變更專案 *任何* 屬性的提交；例如，修復了某個 bug 的提交，或是使某個基準測試效能提升的提交。為了支援這種更廣泛的用法，可用「old」和「new」來取代「good」和「bad」，或您可自訂自己的術語。更多資訊請參閱下方的「Alternate terms」章節。
+
+基本的二分命令：start, bad, good
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+以範例來說，假設您正試著找出導致專案中已知在版本 `v2.6.13-rc2` 正常運作的功能失效的提交。您以如下方式啟動 bisect 工作階段：
+
+------------------------------------------------
+$ git bisect start
+$ git bisect bad                 # 目前版本是壞的
+$ git bisect good v2.6.13-rc2    # v2.6.13-rc2 已知為好
+------------------------------------------------
+
+一旦您指定了至少一個壞的和一個好的提交，`git bisect` 就會在這個歷史範圍的中間選擇一個提交，檢查它，並輸出類似於以下的內容：
+
+------------------------------------------------
+Bisecting: 675 revisions left to test after this (roughly 10 steps) | 在這之後，還有675次修訂需要測試（大約10步）
+------------------------------------------------
+
+您現在應該編譯簽出的版本並進行測試。如果該版本工作正常，請輸入
+
+------------------------------------------------
+$ git bisect good
+------------------------------------------------
+
+如果該版本已損毀，請輸入
+
+------------------------------------------------
+$ git bisect bad
+------------------------------------------------
+
+然後，`git bisect` 會做出如下反應
+
+------------------------------------------------
+Bisecting: 337 revisions left to test after this (roughly 9 steps) | 在這之後還有337個修訂要測試（大約9個步驟）。
+------------------------------------------------
+
+不斷重複這個過程：編譯樹，測試它，根據它是好是壞，執行 `git bisect good` 或 `git bisect bad` 來要求下一個需要測試的提交。
+
+最終將沒有剩餘的修訂可供檢查，該命令會印出第一個錯誤提交的描述。參照 `refs/bisect/bad` 將指向該提交。
+
+
+重置二分搜尋
+~~~~~~
+
+二分搜尋結束後，執行以下命令可清理二分搜尋狀態並回到原來的 `HEAD`：
+
+[synopsis]
+git bisect reset
+
+預設情況下，這將使您的樹回傳到 `git bisect start` 之前已簽出的提交。 (新的 `git bisect start` 也會這樣做，因為它清理了舊的分界狀態）
+
+透過一個可選引數，您可以返回到一個不同的提交，而不是：
+
+[synopsis]
+git bisect reset <提交>
+
+
+例如，`git bisect reset bisect/bad` 會簽出第一個壞的修訂，而 `git bisect reset HEAD` 會讓您停留在目前的分界提交上，完全避免切換提交。
+
+
+替代條款
+~~~~
+
+有時，您要找的不是引入斷裂的提交，而是在其他 "舊" 狀態和 "新" 狀態之間引起變化的提交。例如，您可能要找的是引入某項修復的提交。或者您想找的是第一次提交，在這次提交中，原始碼檔名最終都被轉換為您公司的命名標準。或者其他什麼。
+
+此時，用 「好」 和 「壞」 來指代 「變化前的狀態」 和 「變化後的狀態」 會非常混亂。因此，您可以用 「舊」 和 「新」 來代替 「好」 和 「壞」。(但要注意，您不能在一個工作階段中把 「好」 和 「壞」 與 「舊」 和 「新」 混在一起。）
+
+在這種更普遍的用法中，您向 `git bisect` 提供了一個具有某種屬性的 "新" 提交和一個不具有該屬性的 "舊" 提交。每次 `git bisect` 簽出一個提交時，都要測試該提交是否具有該屬性。如果有，則將該提交標記為 "新"；否則，標記為 "舊"。分割完成後，`git bisect` 會報告哪個提交引入了該屬性。
+
+要使用 "舊" 和 "新"，而不是 "好" 和 "壞"，您必須執行 `git bisect start`，而不以提交為引數，然後執行以下命令來新增提交：
+
+[synopsis]
+git bisect old [<修訂>]
+
+表示該提交位於所尋求的變更之前，或
+
+[synopsis]
+git bisect new [<修訂>...]
+
+以表示其發生在之後。
+
+要取得目前使用的術語提醒，請使用
+
+[synopsis]
+git bisect terms
+
+您可以通過 `git bisect terms --term-old` 或 `git bisect terms --term-good` 來獲取舊的術語；使用 `git bisect terms --term-new` 和 `git bisect terms --term-bad` 可以瞭解如何稱呼比尋求更改更近的提交。
+
+如果您希望使用自訂術語，而非「壞」/「好」或「新」/「舊」，您可以選擇任何喜歡的名稱（除了現有的 bisect 子命令，例如 `reset`、`start` 等），只要透過以下命令啟動二分搜尋即可：
+
+[synopsis]
+git bisect start --term-old <舊詞> --term-new <新詞>
+
+例如，如果您要找一個引入效能迴歸的提交，您可以用
+
+------------------------------------------------
+$ git bisect start --term-old fast --term-new slow
+------------------------------------------------
+
+或者，如果您要找的是修復了某個錯誤的提交，您可以使用
+
+------------------------------------------------
+$ git bisect start --term-new fixed --term-old broken
+------------------------------------------------
+
+然後，用 `git bisect <term-old>` 和 `git bisect <term-new>` 代替 `git bisect good` 和 `git bisect bad` 來標記提交。
+
+二分法視覺化/檢視
+~~~~~~~~~
+
+二分搜尋期間，執行下列命令可在 `gitk` 中檢視剩下的可疑提交（也可以用子命令 `view` 代替 `visualize`）：
+
+------------
+$ git bisect visualize
+------------
+
+Git 透過以下環境變數判斷圖形環境是否可用：
+
+`DISPLAY`:: Unix 系統在 X Window System 圖形環境下會設定這個變數。
+`SESSIONNAME`:: 在 Cygwin 的互動式桌面工作階段中會設定此變數。
+`MSYSTEM`:: 在 MSYS2 和 Git for Windows 中會設定此變數。
+`SECURITYSESSIONID`:: 在 macOS 的互動式桌面工作階段中可能會設定此變數。
+
+如果這些環境變數均未設定，則改用 `git log`。也可以傳入 `-p`、`--stat` 等命令列選項。
+
+------------
+$ git bisect visualize --stat
+------------
+
+二分查找日誌與二分查找重放
+~~~~~~~~~~~~~
+
+在將修訂標記為好的或壞的之後，發出以下命令來顯示到目前為止所做的事情：
+
+------------
+$ git bisect log
+------------
+
+如果您發現您在指定修訂版的狀態時犯了錯誤，您可以把這個命令的輸出儲存到一個檔案中，編輯它以刪除不正確的項目，然後發出下面的命令來返回到一個正確的狀態：
+
+------------
+$ git bisect reset
+$ git bisect replay that-file
+------------
+
+避免測試一個提交
+~~~~~~~~
+
+如果在二分搜尋工作階段中，您知道建議的修訂版不是一個好的測試物件（例如，它不能建置，而您知道這個失敗與您正在追尋的錯誤無關），您可以手動選擇一個附近的提交，並測試該提交。
+
+例如：
+
+------------
+$ git bisect good/bad			# 上一輪是好是壞。
+Bisecting: 337 revisions left to test after this (roughly 9 steps)
+$ git bisect visualize			# 哎呀，那沒意義。
+$ git reset --hard HEAD~3		# 嘗試在建議的 3 個版本之前
+					# 進行重設
+------------
+
+然後編譯和測試所選擇的修訂版，之後以通常的方式將修訂版標記為好或壞。
+
+跳過二分搜尋
+~~~~~~
+
+與其自行選擇附近的提交，您可以透過執行指令請 Git 為您處理：
+
+------------
+$ git bisect skip                                # 目前版本無法測試
+------------
+
+然而，如果您跳過與所尋找的提交相鄰的提交，Git 將無法精確判斷其中哪一個是第一個有問題的提交。
+
+您也可使用範圍表示法跳過一系列提交，而非僅跳過一個提交。例如：
+
+------------
+$ git bisect skip v2.5..v2.6
+------------
+
+這告訴二分搜尋流程，`v2.5` 之後、包含 `v2.6` 的提交均不應被測試。
+
+請注意，若您也想跳過該範圍的第一個提交，請執行此命令：
+
+------------
+$ git bisect skip v2.5 v2.5..v2.6
+------------
+
+這告訴二分搜尋行程，應該跳過 `v2.5` 和 `v2.6`（包括）之間的提交。
+
+二分搜尋下一步
+~~~~~~~
+
+通常，在將某個修訂標記為好或壞之後，Git 會自動計算並簽出下一個要測試的修訂。不過，如果您需要明確請求下一步二分步驟，可以使用：
+
+------------
+$ git bisect next
+------------
+
+您可以使用此功能，在簽出其他修訂中斷二分過程後，繼續進行二分。
+
+透過向 `bisect start` 提供更多參數來縮小二分搜尋範圍
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+如果您知道要追蹤的問題問題涉及樹的哪一部分，可以在執行 `bisect start` 命令時指定路徑參數，以進一步減少試驗次數：
+
+------------
+$ git bisect start -- arch/i386 include/asm-i386
+------------
+
+如果您事先知道多個好的提交，可以在執行 `bisect start` 命令時，直接在壞的提交之後指定所有好的提交，藉此縮小二分搜尋的範圍：
+
+------------
+$ git bisect start v2.6.20-rc6 v2.6.20-rc4 v2.6.20-rc1 --
+                   # v2.6.20-rc6 是壞的
+                   # v2.6.20-rc4 和 v2.6.20-rc1 都是好的
+------------
+
+執行二分搜尋
+~~~~~~
+
+如果您有一個腳本可以判斷目前的原始碼是否良好，您可以透過執行該命令來進行二分搜尋：
+
+[synopsis]
+git bisect run <命令> [<引數>...]
+
+以 _<引數>_ 為引數執行 _<命令>_ 時，如果目前的原始碼屬於 good 或 old，應傳回結束碼 0。如果屬於 bad 或 new，應傳回 1 到 127（含）之間除 125 以外的結束碼。
+
+其他結束碼都會中止二分搜尋。程式以 `exit(-1)` 結束時，`$?` 的值為 255（請參閱 `exit`(3) 手冊頁），因為結束碼經 `& 0377` 運算後只保留最低的八個位元。
+
+當目前的原始碼無法測試時，應使用特殊的退出碼 125。若指令稿以該代碼結束，目前的修訂版將被跳過（參見上方的 `git bisect skip`）。125 被選為用於此目的的最高合理值，因為 126 和 127 由 POSIX shells 用於表示特定的錯誤狀態（127 表示命令未找到，126 表示命令已找到但無法執行——這些細節並不重要，因為就 `bisect run` 而言，它們是指令稿中的正常錯誤）。
+
+二分搜尋時，有時得先暫時修改待測修訂版。例如，可以在標頭檔中執行 `s/#define DEBUG 0/#define DEBUG 1/`，或是在缺少某個提交的修訂版上套用修補檔，避開與這次搜尋無關的問題。
+
+內層的 `git bisect` 找出下一個待測修訂版後，指令稿可以先套用修補檔，再編譯並執行實際測試，判斷該版本（必要時已套用修補檔）是否通過。然後將工作樹還原到原始狀態，並以實際測試的結束碼結束，讓 `git bisect run` 的迴圈據此判定二分搜尋結果。
+
+選項
+--
+`--no-checkout`::
+	在二分搜尋過程的每個迭代中，不要簽出新的工作樹。相反，只需更新名為 `BISECT_HEAD` 的參照，使其指向應被測試的提交。
++
+當您在每個步驟中執行的測試無須簽出目錄樹時，這個選項可能很有用。
++
+如果儲存庫是裸儲存庫，則假定 `--no-checkout`。
+
+`--first-parent`::
+	在看到合併提交時，只跟隨第一個親代提交。
++
+在檢測透過合併分支引入的迴歸時，合併後的提交將被辨識為引入了該錯誤，其祖先將被忽略。
++
+這個選項在避免假陽性方面特別有用，當一個合併的分支包含有破損或不可建置的提交，但合併本身是正常的。
+
+`--reset-when-found[=<位置>]`::
+	找到第一個有問題的提交後，回報該提交並清除二分搜尋狀態。將 `<位置>` 設為 `original`，就會回到執行 `git bisect start` 前簽出的提交。設為 `found`，則會停留在剛找到的第一個有問題的提交。省略 `<位置>` 時，預設值為 `original`。
++
+此選項可以傳給 `git bisect start` 或 `git bisect run`。若二分搜尋以 `--no-checkout` 啟動，則不能使用此選項。
+
+範例
+--
+
+* 在 v1.2 和 `HEAD` 之間自動找出最早造成建置失敗的提交：
++
+------------
+$ git bisect start HEAD v1.2 --      # HEAD 有問題，v1.2 正常
+$ git bisect run make                # 「make」編譯應用程式
+$ git bisect reset                   # 結束二分工作階段
+------------
+
+* 在 origin 和 `HEAD` 之間自動找出最早造成測試失敗的提交：
++
+------------
+$ git bisect start HEAD origin --    # HEAD 是壞的，origin 是好的
+$ git bisect run make test           # "make test" 進行建置和測試
+$ git bisect reset                   # 退出二分工作階段
+------------
+
+* 自動二分搜尋錯誤的測試案例：
++
+------------
+$ cat ~/test.sh
+#!/bin/sh
+make || exit 125                     # 跳過失敗的建置
+~/check_test_case.sh                 # 測試案例是否通過？
+$ git bisect start HEAD HEAD~10 --   # 問題出在最後 10 個版本之間
+$ git bisect run ~/test.sh
+$ git bisect reset                   # 結束二分搜尋階段
+------------
++
+此處我們使用自訂指令稿 `test.sh`。在此指令稿中，若 `make` 失敗，則跳過目前的提交。`check_test_case.sh` 應在測試案例通過時執行 `exit 0`，否則執行 `exit 1`。
++
+最好將 `test.sh` 和 `check_test_case.sh` 都放在儲存庫之外，避免二分搜尋、`make` 或測試過程與這些指令稿相互干擾。
+
+* 用暫時修改的方式自動二分搜尋（熱修復）：
++
+------------
+$ cat ~/test.sh
+#!/bin/sh
+
+# 將 hot-fix 分支合併到工作樹，
+# 然後嘗試建置。
+if	git merge --no-commit --no-ff hot-fix &&
+	make
+then
+	# 執行本專案的測試並回報其狀態。
+	~/check_test_case.sh
+	status=$?
+else
+	# 告知呼叫端此版本無法測試。
+	status=125
+fi
+
+# 復原調整，以便乾淨利落地切換到下一個提交
+git reset --hard
+
+# 交回控制權
+exit $status
+------------
++
+這會在每次測試執行前套用熱修復分支的修正，例如，若您的建置或測試環境有所變更，導致舊版修訂可能需要修正，而新版已包含該修正。（請確保熱修復分支是基於所有正在二分（bisect）的修訂版中所包含的提交，以免合併時拉入過多內容；或改用 `git cherry-pick` 取代 `git merge`。）
+
+* 自動二分搜尋錯誤的測試案例：
++
+------------
+$ git bisect start HEAD HEAD~10 --   # 引入問題的提交在最近 10 個之中
+$ git bisect run sh -c "make || exit 125; ~/check_test_case.sh"
+$ git bisect reset                   # 退出二分工作階段
+------------
++
+這顯示，若測試寫在一行上，您就不必使用執行指令稿。
+
+* 在受損的儲存庫中，找到物件圖中一個良好的區域。
++
+------------
+$ git bisect start HEAD <已知是好的提交> [ <邊界提交> ... ] --no-checkout
+$ git bisect run sh -c '
+	GOOD=$(git for-each-ref "--format=%(objectname)" refs/bisect/good-*) &&
+	git rev-list --objects BISECT_HEAD --not $GOOD >tmp.$$ &&
+	git pack-objects --stdout >/dev/null <tmp.$$
+	rc=$?
+	rm -f tmp.$$
+	test $rc = 0'
+
+$ git bisect reset                   # 退出二分工作階段
+------------
++
+上例中，`git bisect run` 結束時，`bisect/bad` 指向的提交至少有一個親代提交符合下列條件：從該親代可達的整張物件圖，都能依 `git pack-objects` 的要求完整走訪。
+
+* 在程式碼中尋找修復而不是迴歸的方法
++
+------------
+$ git bisect start
+$ git bisect new HEAD    # 目前提交被標記為新
+$ git bisect old HEAD~10 # 從現在往前數的第十個提交被標記為舊
+------------
++
+或：
++
+------------
+$ git bisect start --term-old broken --term-new fixed
+$ git bisect fixed
+$ git bisect broken HEAD~10
+------------
+
+獲得幫助
+~~~~
+
+使用 `git bisect` 獲得簡短的使用說明，使用 `git bisect help` 或 `git bisect -h` 獲得長的使用說明。
+
+另請參見
+----
+link:/docs/git-bisect-lk2009/zh_HANT[用 git bisect 對抗回退]，linkgit:git-blame[1]。
+
+GIT
+---
+linkgit:git[1] 套件的一部分
