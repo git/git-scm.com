@@ -419,6 +419,24 @@ test('dark mode', async({ page }) => {
   expect(autoLightBrightness).toBeCloseTo(0.85, 0.1);
 });
 
+test('dark mode button works with the keyboard', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(url);
+
+  const darkModeButton = page.getByRole('button', { name: 'Toggle dark mode' });
+  const icon = darkModeButton.locator('img');
+  await expect(icon).toHaveAttribute('src', /\/dark-mode\.svg$/);
+
+  await darkModeButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(icon).toHaveAttribute('src', /\/light-mode\.svg$/);
+
+  await page.keyboard.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(icon).toHaveAttribute('src', /\/dark-mode\.svg$/);
+});
+
 test('right-side alignment of header and content areas', async ({ page }) => {
   await page.goto(`${url}about`)
 
