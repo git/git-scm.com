@@ -541,6 +541,7 @@ var DarkMode = {
   init: function() {
     const button = $('#dark-mode-button');
     if (!button.length) return;
+    const icon = button.find('img');
 
     // Check for dark mode preference at the OS level
     const prefersDarkScheme = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -550,7 +551,7 @@ var DarkMode = {
 
     if ((prefersDarkScheme && currentTheme !== "light")
         || (!prefersDarkScheme && currentTheme === "dark")) {
-      button.attr("src", `${baseURLPrefix}images/light-mode.svg`);
+      icon.attr("src", `${baseURLPrefix}images/light-mode.svg`);
     }
     button.addClass('active');
 
@@ -565,7 +566,7 @@ var DarkMode = {
       document.documentElement.dataset.theme = theme
       if (prefersDarkScheme === (theme === "dark")) localStorage.removeItem("theme");
       else localStorage.setItem("theme", theme);
-      button.attr("src", `${baseURLPrefix}images/${theme === "dark" ? "light" : "dark"}-mode.svg`);
+      icon.attr("src", `${baseURLPrefix}images/${theme === "dark" ? "light" : "dark"}-mode.svg`);
     });
   },
 }
